@@ -258,7 +258,7 @@ nav a.selected svg {
 .breadcrumb span {
   color: #56635d;
 }
-.demo-badge {
+.prototype-badge {
   margin-left: auto;
   font-size: 10px;
   color: #76817b;
@@ -269,7 +269,7 @@ nav a.selected svg {
   padding: 6px 10px;
   border-radius: 20px;
 }
-.demo-badge > span {
+.prototype-badge > span {
   width: 5px;
   height: 5px;
   background: #a1b1a6;
@@ -1444,7 +1444,7 @@ footer {
     font-size: 10px;
     gap: 5px;
   }
-  .demo-badge {
+  .prototype-badge {
     font-size: 8px;
     padding: 5px 7px;
   }
@@ -1636,3 +1636,67 @@ footer {
     visibility: visible;
   }
 }
+/* Local Linux runner */
+.real-badge{display:inline-block;margin-left:8px;color:#2f8759;background:#e8f5ed;padding:3px 5px;border-radius:3px;font-size:8px}.real-terminal-panel{align-self:start;min-height:0}.live-terminal{min-width:0;min-height:0;height:460px;flex:none;contain:size;padding:14px 9px 10px 15px;overflow:hidden}.live-terminal .xterm{height:100%}.live-empty{padding:42px 25px;min-height:430px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#b9d0c1;flex:1}.live-empty h2{margin:20px 0 12px;font-size:24px}.live-empty p{max-width:330px;font-size:12px;color:#89a492}.linux-symbol{border:1px solid #486453;padding:20px;border-radius:16px;color:#85bd97;background:#273e31}.live-empty .health-status{color:#a0beab;font-size:11px;border:1px solid #344e3f;border-radius:5px;padding:10px}.refresh-health{font-size:11px;color:#9ac0a6;text-decoration:underline;margin-top:16px}.terminal-footer button{color:#bcaa93;font-size:10px;display:flex;align-items:center;gap:5px}.primary:disabled{opacity:.5;cursor:not-allowed}.terminal-header button:disabled{opacity:.4}.terminal-footer{gap:12px;flex-wrap:wrap}.terminal-footer>span{max-width:100%;line-height:1.7}.live-terminal .xterm-helper-textarea{outline:0!important}.xterm-screen{max-width:100%}
+@media(max-width:560px){.live-terminal{height:380px}.live-empty{min-height:350px}.real-badge{font-size:9px}}
+
+.solution-review { margin-top: 20px; padding: 18px; border: 1px solid #cbdacf; border-radius: 12px; background: #f3f8f4; }
+.solution-review h3, .solution-review h4 { margin: 0 0 12px; }
+.solution-review p, .solution-review li { font-size: 14px; line-height: 1.6; }
+.solution-review ul { padding-left: 20px; }
+.solution-review small { display: block; line-height: 1.5; color: #53665b; }
+.solution-review .ai-comment { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.review-transcript { max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; padding: 12px; background: #e5eee7; }
+
+/* Account and durable progress */
+.profile { text-decoration: none; color: inherit; }
+.profile strong { overflow-wrap: anywhere; }
+.account-grid { display: grid; grid-template-columns: minmax(260px, 400px) minmax(260px, 1fr); gap: 24px; margin-top: 28px; align-items: start; }
+.account-card { padding: 28px; border: 1px solid #e0e5ec; background: white; border-radius: 18px; display: flex; flex-direction: column; gap: 18px; }
+.account-card label { display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 600; }
+.account-card input { padding: 13px 14px; border: 1px solid #cbd5e1; border-radius: 9px; width: 100%; font: inherit; }
+.account-card input:focus { outline: 2px solid #6864ee; outline-offset: 2px; }
+.account-card small { font-size: 12px; font-weight: 400; color: #64748b; line-height: 1.6; }
+.account-identity { display: flex; gap: 14px; align-items: center; overflow-wrap: anywhere; }
+.account-identity small { display: block; }
+.account-total { font-size: 54px; font-weight: 700; color: #635bdb; }
+.account-total span { font-size: 24px; color: #94a3b8; }
+.account-link { border: 0; background: transparent; color: #6256ca; cursor: pointer; text-decoration: none; padding: 6px 0; font: inherit; text-align: left; }
+.account-error { color: #b42318; }
+.account-result { display: flex; justify-content: space-between; gap: 12px; text-decoration: none; color: inherit; border-top: 1px solid #e5e7eb; padding-top: 14px; font-size: 14px; }
+@media(max-width: 800px) { .account-grid { grid-template-columns: 1fr; } .account-card { padding: 20px; } }
+.account-card small.account-error { color: #b42318; }
+.account-card input[aria-invalid="true"] { border-color: #b42318; }
+.password-field { position: relative; margin-top: -10px; }
+.password-field input { padding-right: 100px; }
+.password-toggle { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); padding: 10px 8px; border: 0; border-radius: 6px; background: transparent; color: #6256ca; font: inherit; font-size: 13px; cursor: pointer; }
+.password-toggle:focus-visible { outline: 2px solid #6864ee; }
+.account-settings { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.password-setting { display: flex; flex-direction: column; gap: 8px; }
+.password-setting .password-field { margin-top: 0; }
+
+/* Dark palette covers the catalogue, account, learning path and lab panels. */
+:root[data-theme="dark"] { color-scheme: dark; color: #e0eae5; background: #111a18; --green: #5ab990; --dark: #e0eae5; --muted: #a4b5ad; --border: #31443c; }
+[data-theme="dark"] :is(.sidebar,.topbar,.scenario-card,.task-panel,.account-card,.path-list>button,.help-dialog,.stats,.search,select,.secondary,.banner-icon) { background: #192520; color: #e0eae5; border-color: var(--border); }
+[data-theme="dark"] :is(.hero,.side-course,.progress-panel,.bottom-banner,.tip,.notice,.lab-notice,.solution-review) { background: #1d3027; border-color: #345344; color: #d2e4d8; }
+[data-theme="dark"] :is(.hero-copy p,.intro,.scenario-card p,.path-list p,.path-list small,.task-content p,.side-course p,.bottom-banner p,.progress-panel p,.section-heading p,.help-dialog li,.solution-review small,.account-card small,.profile small,.card-category,.card-bottom>span,.tag,.time,.sort,.stat span,.breadcrumb,.breadcrumb span,.prototype-badge,.eyebrow,.back-link,.side-label,.beta,.hero-note,footer,.subtle,.tabs button,.task-tabs button,.icon-button,nav a,.sidebar-bottom>button) { color: #a9bdb1; }
+[data-theme="dark"] :is(input,select,.account-card input,.search input) { background: #111c17; color: #e5eee9; border-color: #425a4c; }
+[data-theme="dark"] input::placeholder { color: #93a79b; }
+[data-theme="dark"] :is(.hero h1 span,.side-course a,.task-tabs button.active,.card-bottom>button,.section-heading>a,.text-button,.tip code,.solution-code code,.step.done,.tiny-icon,.stat svg,.path-list>button>svg,.result.success) { color: #80d5a8; }
+[data-theme="dark"] :is(nav a.selected,.tabs button.active,.step.done,.real-badge,.level,.scenario-icon,.nav-count) { background: #254737; color: #9ae1b8; }
+[data-theme="dark"] :is(nav a:hover,.icon-button:hover,.tabs button:hover,.secondary:hover,.step,.solution-code,.review-transcript,.hint,.avatar) { background: #283b31; color: #c1d8ca; }
+[data-theme="dark"] .level.medium { background: #443a25; color: #e3cb8d; }
+[data-theme="dark"] :is(.account-total,.account-link,.password-toggle) { color: #b3a9ff; }
+[data-theme="dark"] :is(.account-error,.account-card small.account-error) { color: #ffa99b; }
+[data-theme="dark"] .account-card input[aria-invalid="true"] { border-color: #ef8b7d; }
+[data-theme="dark"] :is(.card-bottom,.account-result,.bottom-banner,.scenario-card:hover,.solution-code,.hint) { border-color: #3a5144; }
+[data-theme="dark"] .progress-track { background: #344b3d; }
+[data-theme="dark"] .primary { background: #287a56; color: #fff; }
+[data-theme="dark"] .primary:hover { background: #329566; }
+[data-theme="dark"] .completed { color: #91d9b1 !important; }
+[data-theme="dark"] .result { color: #e7bc80; }
+[data-theme="dark"] .help-dialog { box-shadow: 0 30px 100px #0008; }
+.theme-toggle { flex-shrink: 0; }
+.recovery-card { max-width: 500px; margin-top: 28px; }
+[data-theme="dark"] :is(.floating-label,.section-heading h2 span) { background: #304b3b; border-color: #48634f; color: #c9e4d2; }

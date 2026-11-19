@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
-  ArrowLeft,
   ArrowRight,
   BookOpen,
   Check,
@@ -11,14 +10,12 @@ import {
   Clock3,
   Code2,
   FileText,
-  FlaskConical,
   HelpCircle,
   Layers,
   LayoutGrid,
   Lightbulb,
   Menu,
   Network,
-  RotateCcw,
   Search,
   Server,
   Terminal,
@@ -26,25 +23,14 @@ import {
   X,
 } from "lucide-react";
 import { scenarios, type Scenario } from "./scenarios";
-import { runCommand, type LabState } from "./simulator";
 import "./styles.css";
+import { Recovery } from "./Recovery";
+import { ThemeToggle } from "./ThemeToggle";
+import { Account, accountRequest, type AccountData } from "./Account";
+const RealLab = React.lazy(() =>
+  import("./RealLab").then((module) => ({ default: module.RealLab })),
+);
 type Progress = Record<string, { date: string }>;
-function readProgress(): Progress {
-  try {
-    const v = JSON.parse(localStorage.getItem("uptime-progress-v1") || "{}");
-    return Object.fromEntries(
-      Object.entries(v).filter(
-        ([id, val]) =>
-          scenarios.some((s) => s.id === id) &&
-          val &&
-          typeof val === "object" &&
-          typeof (val as { date?: unknown }).date === "string",
-      ),
-    ) as Progress;
-  } catch {
-    return {};
-  }
-}
 const icons = {
   server: Server,
   file: FileText,
@@ -53,7 +39,16 @@ const icons = {
 };
 function App() {
   const [page, setPage] = useState(location.hash.slice(1) || "catalog");
-  const [progress, setProgress] = useState<Progress>(readProgress);
+  const [account, setAccount] = useState<AccountData | null>(null);
+  const [accountLoading, setAccountLoading] = useState(true);
+  const progress: Progress = account?.progress || {};
+  const [accountError, setAccountError] = useState("");
+  async function refreshAccount() {
+    try { setAccount(await accountRequest()); setAccountError(""); }
+    catch (e) { if ((e as {status?:number}).status === 401) setAccount(null); else setAccountError("Не удалось загрузить профиль. Проверьте соединение и обновите страницу."); }
+    finally { setAccountLoading(false); }
+  }
+  useEffect(() => { void refreshAccount(); const focus = () => void refreshAccount(); window.addEventListener("focus", focus); return () => window.removeEventListener("focus", focus); }, []);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("Все темы");
   const [level, setLevel] = useState("Любая сложность");
@@ -61,7 +56,6 @@ function App() {
   const [sort, setSort] = useState("recommended");
   const [menu, setMenu] = useState(false);
   const [help, setHelp] = useState(false);
-  const [storageError, setStorageError] = useState(false);
   useEffect(() => {
     const change = () => {
       setPage(location.hash.slice(1) || "catalog");
@@ -71,13 +65,6 @@ function App() {
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
-  useEffect(() => {
-    try {
-      localStorage.setItem("uptime-progress-v1", JSON.stringify(progress));
-    } catch {
-      setStorageError(true);
-    }
-  }, [progress]);
   const active = scenarios.find((s) => page === `lab/${s.id}`);
   const count = Object.keys(progress).length;
   const go = (p: string) => {
@@ -116,6 +103,7 @@ function App() {
             { id: "catalog", name: "Каталог заданий", icon: LayoutGrid },
             { id: "path", name: "Маршрут обучения", icon: Layers },
             { id: "progress", name: "Мой прогресс", icon: Activity },
+            { id: "profile", name: "Мой профиль", icon: Trophy },
           ].map((n) => (
             <a
               key={n.id}
@@ -128,7 +116,7 @@ function App() {
             >
               <n.icon size={19} />
               {n.name}
-              {n.id === "catalog" && <span className="nav-count">06</span>}
+              {n.id === "catalog" && <span className="nav-count">{String(scenarios.length).padStart(2, "0")}</span>}
             </a>
           ))}
         </nav>
@@ -147,14 +135,14 @@ function App() {
             <HelpCircle size={18} />
             Как это работает
           </button>
-          <div className="profile">
-            <span className="avatar">СТ</span>
+          <a href="#profile" className="profile">
+            <span className="avatar">{account?.user.name.slice(0,2).toUpperCase() || "?"}</span>
             <div>
-              <strong>Студент</strong>
-              <small>Локальный профиль</small>
+              <strong>{account?.user.name || "Гость"}</strong>
+              <small>{account ? "Прогресс сохранён" : "Войти в профиль"}</small>
             </div>
             <span className="online-dot" />
-          </div>
+          </a>
         </div>
       </aside>
       {menu && (
@@ -182,13 +170,14 @@ function App() {
                   ? "Маршрут обучения"
                   : page === "progress"
                     ? "Мой прогресс"
-                    : "Каталог заданий"}
+                    : page === "profile" ? "Мой профиль" : "Каталог заданий"}
             </span>
           </div>
-          <span className="demo-badge">
+          <span className="prototype-badge">
             <span />
-            Демо-режим
+            Учебный прототип
           </span>
+          <ThemeToggle />
           <button
             className="icon-button"
             aria-label="Справка"
@@ -198,24 +187,13 @@ function App() {
           </button>
         </header>
         <main>
-          {storageError && (
-            <div className="notice">
-              Браузер не разрешает сохранять данные. Прогресс доступен до
-              закрытия страницы.
-            </div>
-          )}
-          {active ? (
-            <Lab
-              key={active.id}
-              scenario={active}
-              completed={!!progress[active.id]}
-              onComplete={() =>
-                setProgress((p) => ({
-                  ...p,
-                  [active.id]: { date: new Date().toISOString() },
-                }))
-              }
-            />
+          {accountError && <div role="alert" className="notice">{accountError}</div>}
+          {["forgot-password", "reset-password", "verify-email"].includes(page.split("?")[0]) ? (
+            <Recovery key={page} page={page} />
+          ) : page === "profile" || (active && !account) ? (
+            accountLoading ? <p className="notice">Загружаем профиль…</p> : <Account key={account?.user.id || "guest"} data={account} onChange={setAccount} />
+          ) : active ? (
+            <Lab key={`${account?.user.id}/${active.id}`} scenario={active} completed={!!progress[active.id]} onComplete={() => void refreshAccount()} />
           ) : page === "catalog" ? (
             <>
               <section className="hero">
@@ -282,12 +260,12 @@ function App() {
                 </div>
               </section>
               <div className="stats">
-                <Stat icon={Terminal} value="6" label="учебных сценариев" />
+                <Stat icon={Terminal} value={String(scenarios.length)} label="учебных сценариев" />
                 <Stat icon={Clock3} value="10–20 мин" label="на одно задание" />
-                <Stat icon={Code2} value="100%" label="практики в демо" />
+                <Stat icon={Code2} value="100%" label="практики" />
                 <Stat
                   icon={Trophy}
-                  value={`${count} / 6`}
+                  value={`${count} / ${scenarios.length}`}
                   label="решено вами"
                 />
               </div>
@@ -295,7 +273,7 @@ function App() {
                 <div className="section-heading">
                   <div>
                     <h2>
-                      Выберите свою следующую задачу <span>06</span>
+                      Выберите свою следующую задачу <span>{String(scenarios.length).padStart(2, "0")}</span>
                     </h2>
                     <p>
                       Небольшие неисправности. Настоящая логика диагностики.
@@ -456,8 +434,7 @@ function App() {
               <div className="eyebrow">ШАГ ЗА ШАГОМ</div>
               <h1>Ваш прогресс</h1>
               <p className="intro">
-                Сохранён в этом браузере. Каждая найденная причина — новый
-                навык.
+                {account ? "Прогресс сохранён в вашем аккаунте. Каждая найденная причина — новый навык." : "Войдите в профиль, чтобы увидеть сохранённые результаты."}
               </p>
               <div className="progress-panel">
                 <div className="progress-number">
@@ -466,17 +443,17 @@ function App() {
                 </div>
                 <div>
                   <h2>
-                    {count === 6
+                    {count === scenarios.length
                       ? "Маршрут пройден!"
                       : "Всё начинается с одной задачи"}
                   </h2>
                   <p>
-                    {count === 6
+                    {count === scenarios.length
                       ? "Можно повторить задания и закрепить логику решения."
                       : "Открывайте задания, проверяйте гипотезы, двигайтесь дальше."}
                   </p>
                   <div className="progress-track">
-                    <span style={{ width: `${(count / 6) * 100}%` }} />
+                    <span style={{ width: `${(count / scenarios.length) * 100}%` }} />
                   </div>
                 </div>
               </div>
@@ -560,7 +537,10 @@ function ScenarioCard({
           {s.level}
         </span>
       </div>
-      <div className="card-category">{s.category}</div>
+      <div className="card-category">
+        {s.category}
+        <span className="real-badge">Linux в Docker</span>
+      </div>
       <h3>
         <button onClick={onOpen}>{s.title}</button>
       </h3>
@@ -587,269 +567,15 @@ function ScenarioCard({
     </article>
   );
 }
-function Lab({
-  scenario: s,
-  completed,
-  onComplete,
-}: {
+function Lab(props: {
   scenario: Scenario;
   completed: boolean;
   onComplete: () => void;
 }) {
-  const [lab, setLab] = useState<LabState>({ fixed: false, applied: false });
-  const [lines, setLines] = useState<string[]>([
-    "Аптайм · учебная симуляция Linux",
-    "Это демо: команды не выполняются на реальном сервере.",
-    "Введите help, чтобы увидеть доступные команды.",
-    "",
-  ]);
-  const [command, setCommand] = useState("");
-  const [tab, setTab] = useState("task");
-  const [hints, setHints] = useState(0);
-  const [result, setResult] = useState("");
-  const [history, setHistory] = useState<string[]>([]);
-  const historyIndex = useRef(-1);
-  const output = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    output.current?.scrollTo(0, output.current.scrollHeight);
-  }, [lines]);
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!command.trim()) return;
-    const cmd = command.trim();
-    setHistory((h) => [...h, cmd]);
-    historyIndex.current = -1;
-    setCommand("");
-    setResult("");
-    if (cmd === "clear") {
-      setLines([]);
-      return;
-    }
-    const r = runCommand(s, lab, cmd);
-    setLab(r.state);
-    setLines((l) => [...l, `student@uptime:/work$ ${cmd}`, r.output]);
-  }
-  function reset() {
-    setLab({ fixed: false, applied: false });
-    setLines(["Среда симуляции сброшена. Введите help для списка команд."]);
-    setResult("");
-    setHints(0);
-    setHistory([]);
-    setCommand("");
-    historyIndex.current = -1;
-    input.current?.focus();
-  }
   return (
-    <section className="lab-page">
-      <a className="back-link" href="#catalog">
-        <ArrowLeft size={16} />К каталогу
-      </a>
-      <div className="lab-heading">
-        <div>
-          <div className="eyebrow">
-            {s.category.toUpperCase()} · {s.level.toUpperCase()}
-          </div>
-          <h1>{s.title}</h1>
-        </div>
-        <span className="time">
-          <Clock3 size={17} />
-          {s.minutes} минут на практику
-        </span>
-      </div>
-      <div className="lab-notice">
-        <FlaskConical size={17} />
-        <span>
-          Демо-среда: ограниченный набор команд, без реального Linux-сервера.
-          Прогресс сохраняется локально.
-        </span>
-      </div>
-      <div className="workspace">
-        <div className="task-panel">
-          <div className="task-tabs">
-            {[
-              ["task", "Задание"],
-              ["hints", "Подсказки"],
-              ["solution", "Разбор"],
-            ].map(([id, label]) => (
-              <button
-                key={id}
-                className={tab === id ? "active" : ""}
-                onClick={() => setTab(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="task-content">
-            {tab === "task" ? (
-              <>
-                <span className="tag">СЦЕНАРИЙ / {s.id.toUpperCase()}</span>
-                <h2>Что произошло?</h2>
-                <p>{s.description}</p>
-                <h3>Ваша задача</h3>
-                <p>{s.objective}</p>
-                <div className="tip">
-                  <Lightbulb size={18} />
-                  <p>
-                    Начните с наблюдения. Введите <code>help</code> в терминале,
-                    чтобы узнать команды симулятора.
-                  </p>
-                </div>
-                <h3>Критерий успеха</h3>
-                <p>
-                  Исправление применено, контрольная команда выполнена. Затем
-                  нажмите «Проверить решение».
-                </p>
-              </>
-            ) : tab === "hints" ? (
-              <>
-                <h2>Небольшая помощь</h2>
-                <p>
-                  Открывайте по одной, чтобы оставить место собственным
-                  гипотезам.
-                </p>
-                {s.hints.slice(0, hints).map((h, i) => (
-                  <div className="hint" key={h}>
-                    <strong>Подсказка {i + 1}</strong>
-                    <p>{h}</p>
-                  </div>
-                ))}
-                {hints < s.hints.length ? (
-                  <button
-                    className="secondary"
-                    onClick={() => setHints((h) => h + 1)}
-                  >
-                    <Lightbulb size={16} />
-                    Открыть подсказку {hints + 1}
-                  </button>
-                ) : (
-                  <p className="subtle">
-                    Все подсказки открыты. Полный ответ — во вкладке «Разбор».
-                  </p>
-                )}
-              </>
-            ) : (
-              <>
-                <h2>Почему это работает</h2>
-                <p>{s.explanation}</p>
-                <h3>Один из путей решения</h3>
-                <div className="solution-code">
-                  {s.solution.map((c) => (
-                    <code key={c}>{c}</code>
-                  ))}
-                </div>
-                <p className="subtle">
-                  Попробуйте воспроизвести решение и объяснить назначение
-                  каждого шага.
-                </p>
-              </>
-            )}
-          </div>
-          <div className="check-area">
-            <button
-              className="primary"
-              onClick={() => {
-                if (lab.fixed && lab.applied) {
-                  onComplete();
-                  setResult("Успех! Причина найдена, решение проверено.");
-                } else
-                  setResult(
-                    "Пока не готово. Исправьте причину и выполните контрольную команду из задания.",
-                  );
-              }}
-            >
-              <CheckCircle2 size={18} />
-              Проверить решение
-            </button>
-            <p
-              className={lab.applied ? "result success" : "result"}
-              role="status"
-            >
-              {result}
-            </p>
-            {completed && !result && (
-              <small className="green">
-                Это задание уже есть в вашем прогрессе.
-              </small>
-            )}
-          </div>
-        </div>
-        <div className="terminal-panel">
-          <div className="terminal-header">
-            <span>
-              <Terminal size={16} />
-              student@uptime <i> /work</i>
-            </span>
-            <button onClick={reset} aria-label="Перезапустить симуляцию">
-              <RotateCcw size={15} />
-              Заново
-            </button>
-          </div>
-          <div
-            className="terminal-output"
-            ref={output}
-            role="log"
-            aria-label="Вывод учебного терминала"
-          >
-            {lines.map((l, i) => (
-              <div
-                key={i}
-                className={l.startsWith("student@") ? "command-line" : ""}
-              >
-                {l || "\u00a0"}
-              </div>
-            ))}
-          </div>
-          <form onSubmit={submit} className="terminal-input">
-            <label htmlFor="command">❯</label>
-            <input
-              id="command"
-              ref={input}
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              aria-label="Команда терминала"
-              placeholder="Введите команду…"
-              value={command}
-              onChange={(e) => setCommand(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowUp") {
-                  e.preventDefault();
-                  historyIndex.current = Math.min(
-                    historyIndex.current + 1,
-                    history.length - 1,
-                  );
-                  setCommand(
-                    history[history.length - 1 - historyIndex.current] || "",
-                  );
-                }
-                if (e.key === "ArrowDown") {
-                  e.preventDefault();
-                  historyIndex.current = Math.max(historyIndex.current - 1, -1);
-                  setCommand(
-                    historyIndex.current === -1
-                      ? ""
-                      : history[history.length - 1 - historyIndex.current] ||
-                          "",
-                  );
-                }
-              }}
-            />
-            <button aria-label="Выполнить команду" type="submit">
-              <ArrowRight size={18} />
-            </button>
-          </form>
-          <div className="terminal-footer">
-            <span>
-              <span className="online-dot" />
-              Симулятор готов
-            </span>
-            <span>↑ ↓ история · Enter выполнить</span>
-          </div>
-        </div>
-      </div>
-    </section>
+    <React.Suspense fallback={<p>Загружаем терминал…</p>}>
+      <RealLab scenario={props.scenario} onComplete={props.onComplete} />
+    </React.Suspense>
   );
 }
 function Help({ onClose }: { onClose: () => void }) {
@@ -878,19 +604,18 @@ function Help({ onClose }: { onClose: () => void }) {
       </span>
       <h2>Учитесь искать причину.</h2>
       <p>
-        Выберите сценарий, прочитайте условия и исследуйте проблему в
-        демо-терминале.
+        Выберите сценарий, запустите Linux-среду и исследуйте проблему в терминале.
       </p>
       <ol>
         <li>
-          Введите <code>help</code> — он покажет доступные команды.
+          Начните с команды из условия. Подсказки доступны на отдельной вкладке.
         </li>
         <li>Проверьте гипотезу и исправьте неисправность.</li>
         <li>Выполните контрольную команду и проверьте решение.</li>
       </ol>
       <div className="tip">
-        Это локальный прототип. Настоящие серверы не запускаются, регистрация не
-        требуется. Результаты хранятся только в этом браузере.
+        Все 10 заданий выполняются в настоящих Linux-контейнерах. Одновременно доступна одна среда.
+        {" "}Прогресс хранится в этом браузере.
       </div>
       <button className="primary" onClick={onClose}>
         Всё понятно <ArrowRight size={16} />

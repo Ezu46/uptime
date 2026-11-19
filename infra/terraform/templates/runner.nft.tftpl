@@ -1,0 +1,22 @@
+#!/usr/sbin/nft -f
+# Owned by the runner host. Do not mount this file or the host network into labs.
+flush ruleset
+
+table inet runner_boundary {
+  set app_addresses {
+    type ipv4_addr
+    elements = { ${app_private_ip}, ${app_public_ip} }
+  }
+
+  chain output {
+    type filter hook output priority 0; policy accept;
+    ct state established,related accept
+    ip daddr @app_addresses reject
+  }
+
+  chain forward {
+    type filter hook forward priority 0; policy accept;
+    ct state established,related accept
+    ip daddr @app_addresses reject
+  }
+}

@@ -7,6 +7,7 @@
 !.env.example
 *.pem
 *.key
+*.pub
 
 # Editor settings
 .idea/
@@ -14,3 +15,30 @@
 
 # Logs
 *.log
+
+# Terraform/OpenTofu local state, credentials, plans and working directories
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+*.tfbackend
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# Keep .terraform.lock.hcl and *.example under version control.
+infra/terraform/deployment-summary.json
+
+# Persistent accounts and progress
+data/
+*.sqlite3*
+
+# Python caches and local environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/

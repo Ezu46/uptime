@@ -1,0 +1,22 @@
+# Replace these identifiers; this file intentionally cannot be applied as-is.
+cloud_id = "REPLACE-WITH-CLOUD-ID"
+folder_id = "REPLACE-WITH-FOLDER-ID"
+os_image_id = "REPLACE-WITH-IMAGE-ID"
+ssh_public_key = "REPLACE-WITH-OPENSSH-PUBLIC-KEY-CONTENTS"
+admin_ipv4_cidrs   = [] # TODO: configure administrator access; external SSH is closed for now.
+backup_bucket_name = "REPLACE-WITH-GLOBALLY-UNIQUE-LOWERCASE-NAME"
+storage_admin_subject_id = "REPLACE-WITH-IAM-SUBJECT-ID"
+
+# Existing Minecraft VM, SSD, public IPv4 and detached 5 GiB HDD; review when these change.
+existing_monthly_cost_rub = 6608.60
+
+zone        = "ru-central1-b"
+name_prefix = "gs-beta"
+
+# Set only after you own the domain and can delegate its DNS zone.
+# domain_name = "example.ru"
+
+# Defaults match docs/budget.md:
+# app_size    = { cores = 2, memory_gib = 4, disk_gib = 30 }
+# runner_size = { cores = 4, memory_gib = 8, disk_gib = 50 }
+# monthly_budget_rub = 18000 # Entire cloud, including existing_monthly_cost_rub.

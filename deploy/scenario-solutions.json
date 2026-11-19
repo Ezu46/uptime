@@ -1,0 +1,100 @@
+[
+  {
+    "id": "execute",
+    "solution": [
+      "ls -l /work/backup.sh",
+      "chmod u+x /work/backup.sh",
+      "/work/backup.sh"
+    ]
+  },
+  {
+    "id": "nginx",
+    "solution": [
+      "nginx -t -p /work/ -c /work/nginx.conf",
+      "cat /work/nginx.conf",
+      "sed -i 's/litsen/listen/' /work/nginx.conf",
+      "nginx -t -p /work/ -c /work/nginx.conf",
+      "nginx -p /work/ -c /work/nginx.conf",
+      "curl localhost:8080"
+    ]
+  },
+  {
+    "id": "upstream",
+    "solution": [
+      "ss -ltn",
+      "cat /work/proxy.conf",
+      "sed -i 's/3001/3000/' /work/proxy.conf",
+      "nginx -t -p /work/ -c /work/nginx.conf",
+      "nginx -s reload -p /work/ -c /work/nginx.conf",
+      "curl localhost:8080"
+    ]
+  },
+  {
+    "id": "config",
+    "solution": [
+      "cat /work/app.conf",
+      "ls",
+      "sed -i 's/old.csv/data.csv/' /work/app.conf",
+      "python app.py"
+    ]
+  },
+  {
+    "id": "process",
+    "solution": [
+      "ss -ltnp",
+      "ps aux",
+      "cat /work/old.pid",
+      "kill \"$(cat /work/old.pid)\"",
+      "python /work/server.py > /work/logs/server.log 2>&1 &",
+      "curl localhost:8080"
+    ]
+  },
+  {
+    "id": "logs",
+    "solution": [
+      "tail /work/logs/import.log",
+      "cat /work/import.conf",
+      "sed -i 's/comma/semicolon/' /work/import.conf",
+      "python import.py"
+    ]
+  },
+  {
+    "id": "dns",
+    "solution": [
+      "cat /work/network.txt",
+      "cat /work/resolv.conf",
+      "sed -i 's/127.0.0.35/127.0.0.53/' /work/resolv.conf",
+      "dig @127.0.0.53 -p 1053 api.internal",
+      "python /work/resolve.py"
+    ]
+  },
+  {
+    "id": "environment",
+    "solution": [
+      "tail /work/logs/app.log",
+      "ss -ltn",
+      "cat /work/app.env",
+      "sed -i 's/127.0.0.1/127.0.0.2/' /work/app.env",
+      "python /work/app.py"
+    ]
+  },
+  {
+    "id": "healthcheck",
+    "solution": [
+      "curl localhost:8080/status",
+      "curl localhost:8080/health",
+      "cat /work/health.conf",
+      "sed -i 's/status/health/' /work/health.conf",
+      "python check_health.py"
+    ]
+  },
+  {
+    "id": "loglevel",
+    "solution": [
+      "cat /work/logging.conf",
+      "tail /work/logs/worker.log",
+      "sed -i 's/CRITICAL/INFO/' /work/logging.conf",
+      "python worker.py"
+    ]
+  }
+]

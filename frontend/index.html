@@ -8,6 +8,11 @@
       name="description"
       content="Аптайм — практика диагностики Linux и DevOps. Учитесь находить причины сбоев на учебных задачах."
     />
+    <script>
+      (() => { let theme; try { theme = localStorage.getItem('uptime-theme'); } catch {}
+        document.documentElement.dataset.theme = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+      })();
+    </script>
     <title>Аптайм — практика Linux и DevOps</title>
   </head>
   <body>
