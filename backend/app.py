@@ -1,4 +1,4 @@
-"""Single-user loopback development runner. No cloud access or host shell execution."""
+"""Bounded multi-user lab runner with isolated containers and account ownership."""
 import asyncio
 import codecs
 import contextlib
@@ -33,6 +33,9 @@ from backend.scenario_checks import SPECS, command
 IMAGE = "uptime-local-labs:v3"
 LABEL = "app.uptime.local-runner=execute-v1"
 TTL = 1800
+MAX_SESSIONS = int(os.getenv("UPTIME_MAX_SESSIONS", "4"))
+if not 1 <= MAX_SESSIONS <= 32:
+    raise ValueError("UPTIME_MAX_SESSIONS must be between 1 and 32")
 ORIGINS = {f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (5173, 8000)}
 PUBLIC_ORIGIN = os.getenv("UPTIME_PUBLIC_ORIGIN", "").rstrip("/")
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
@@ -180,8 +183,14 @@ async def health():
 @app.post("/api/sessions", status_code=201)
 async def create_session(body: CreateSession, request: Request):
     async with creation_lock:
-        if sessions:
-            raise HTTPException(409, "Уже запущена учебная среда. Завершите её в открытой вкладке или дождитесь истечения 30 минут.")
+        # Serialize admission and startup so concurrent requests cannot exceed either limit.
+        for expired in list(sessions.values()):
+            if expired.expires <= time.time():
+                await remove_session(expired)
+        if any(s.user_id == request.state.user["id"] for s in sessions.values()):
+            raise HTTPException(409, "У вас уже запущена учебная среда. Завершите её в открытой вкладке или дождитесь истечения 30 минут.")
+        if len(sessions) >= MAX_SESSIONS:
+            raise HTTPException(503, "Все учебные места сейчас заняты. Попробуйте запустить задание чуть позже.", headers={"Retry-After": "15"})
         ready = await health()
         if not ready["ready"]:
             raise HTTPException(503, ready["message"])
