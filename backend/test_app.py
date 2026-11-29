@@ -90,3 +90,20 @@ def test_additional_scenario_lifecycle(api, scenario):
     assert client.post(f"/api/sessions/{s['id']}/check", headers=headers).json()['passed']
     assert 'hashlib.sha256' in docker.await_args.args[-1]
     docker.return_value = (0, '')
+
+
+def test_forensic_review_contains_verified_citations(api, monkeypatch):
+    client, docker = api
+    response = client.post('/api/sessions', json={'scenario': 'ir-web'})
+    assert response.status_code == 201
+    s = response.json()
+    headers = {'Authorization': f"Bearer {s['token']}"}
+    review = AsyncMock(return_value={'source': 'rules', 'text': None})
+    monkeypatch.setattr(runner, 'review', review)
+    docker.return_value = (0, 'SCENARIO_OK\n')
+    assert client.post(f"/api/sessions/{s['id']}/review", headers=headers).status_code == 200
+    facts = review.await_args.args[0]
+    assert facts['forensics'] is True
+    assert facts['verifiedConfig']['report']['bytes_sent'] == {
+        'value': 18432, 'source': 'app.txt', 'line': 2}
+    assert facts['historyAvailable'] is False

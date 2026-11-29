@@ -4,6 +4,8 @@ scenario=${UPTIME_SCENARIO:-execute}
 mkdir -p /work/logs
 case "$scenario" in
   execute) cp /opt/uptime/backup.sh /work/backup.sh; chmod 644 /work/backup.sh ;;
+  ir-ssh|ir-web|ir-integrity)
+    cp -R "/opt/uptime/forensics/$scenario/." /work/ ;;
   config|logs|nginx|upstream|process|dns|environment|healthcheck|loglevel)
     cp -R "/opt/uptime/$scenario/." /work/ ;;
   *) exit 1 ;;
@@ -18,7 +20,7 @@ case "$scenario" in
     python3 /work/server.py --old > /work/logs/old.log 2>&1 &
     echo $! > /work/old.pid ;;
   dns)
-    dnsmasq --no-daemon --port=1053 --listen-address=127.0.0.53 --bind-interfaces --no-resolv --no-hosts --address=/api.internal/127.0.0.10 --pid-file=/work/dns.pid --log-facility=/work/logs/dns.log > /work/logs/dns-start.log 2>&1 &
+    dnsmasq --conf-file=/dev/null --no-daemon --port=1053 --listen-address=127.0.0.53 --bind-interfaces --no-resolv --no-hosts --address=/api.internal/127.0.0.10 --pid-file=/work/dns.pid --log-facility=/work/logs/dns.log > /work/logs/dns-start.log 2>&1 &
     ;;
   environment)
     redis-server --bind 127.0.0.2 --port 6379 --save '' --appendonly no --daemonize no > /work/logs/redis.log 2>&1 &

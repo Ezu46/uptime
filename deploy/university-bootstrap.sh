@@ -17,7 +17,7 @@ test -s /opt/uptime/backend/.env
 runuser -u amael -- python3 -m venv /opt/uptime/backend/.venv
 runuser -u amael -- /opt/uptime/backend/.venv/bin/pip install --no-cache-dir -r /opt/uptime/backend/requirements.lock.txt
 systemctl enable --now docker
-docker build -t uptime-local-labs:v3 /opt/uptime/backend/labs/execute
+docker build -t uptime-labs:alt-p11-v4 /opt/uptime/backend/labs/execute
 cat >/etc/ssh/sshd_config.d/00-uptime-key-only.conf <<'EOF'
 PasswordAuthentication no
 KbdInteractiveAuthentication no

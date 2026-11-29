@@ -17,12 +17,13 @@ import {
   Menu,
   Network,
   Search,
+  Shield,
   Server,
   Terminal,
   Trophy,
   X,
 } from "lucide-react";
-import { scenarios, type Scenario } from "./scenarios";
+import { scenarios, scenariosForTrack, type Scenario } from "./scenarios";
 import "./styles.css";
 import { Recovery } from "./Recovery";
 import { ThemeToggle } from "./ThemeToggle";
@@ -60,6 +61,10 @@ function App() {
     const change = () => {
       setPage(location.hash.slice(1) || "catalog");
       setMenu(false);
+      setCategory("Все темы");
+      setSearch("");
+      setLevel("Любая сложность");
+      setStatus("Все задания");
       window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", change);
@@ -70,7 +75,10 @@ function App() {
   const go = (p: string) => {
     location.hash = p;
   };
-  const visible = scenarios
+  const security = page === "security";
+  const catalogScenarios = scenariosForTrack(security ? "security" : "catalog");
+  const catalogCount = catalogScenarios.filter(s => progress[s.id]).length;
+  const visible = catalogScenarios
     .filter(
       (s) =>
         `${s.title} ${s.description} ${s.category}`
@@ -100,7 +108,8 @@ function App() {
         <p className="side-label">ПРАКТИКА ДЕЛАЕТ ИНЖЕНЕРА</p>
         <nav aria-label="Основная навигация">
           {[
-            { id: "catalog", name: "Каталог заданий", icon: LayoutGrid },
+            { id: "catalog", name: "Linux и DevOps", icon: LayoutGrid },
+            { id: "security", name: "Расследование инцидентов", icon: Shield },
             { id: "path", name: "Маршрут обучения", icon: Layers },
             { id: "progress", name: "Мой прогресс", icon: Activity },
             { id: "profile", name: "Мой профиль", icon: Trophy },
@@ -109,14 +118,14 @@ function App() {
               key={n.id}
               href={`#${n.id}`}
               className={
-                page === n.id || (active && n.id === "catalog")
+                page === n.id || (active && n.id === (active.track === "security" ? "security" : "catalog"))
                   ? "selected"
                   : ""
               }
             >
               <n.icon size={19} />
               {n.name}
-              {n.id === "catalog" && <span className="nav-count">{String(scenarios.length).padStart(2, "0")}</span>}
+              {n.id === "catalog" && <span className="nav-count">{String(scenariosForTrack("catalog").length).padStart(2, "0")}</span>}
             </a>
           ))}
         </nav>
@@ -170,7 +179,7 @@ function App() {
                   ? "Маршрут обучения"
                   : page === "progress"
                     ? "Мой прогресс"
-                    : page === "profile" ? "Мой профиль" : "Каталог заданий"}
+                    : page === "profile" ? "Мой профиль" : security ? "Расследование инцидентов" : "Linux и DevOps"}
             </span>
           </div>
           <span className="prototype-badge">
@@ -194,25 +203,21 @@ function App() {
             accountLoading ? <p className="notice">Загружаем профиль…</p> : <Account key={account?.user.id || "guest"} data={account} onChange={setAccount} />
           ) : active ? (
             <Lab key={`${account?.user.id}/${active.id}`} scenario={active} completed={!!progress[active.id]} onComplete={() => void refreshAccount()} />
-          ) : page === "catalog" ? (
+          ) : page === "catalog" || security ? (
             <>
               <section className="hero">
                 <div className="hero-copy">
                   <div className="eyebrow">
                     <span />
-                    LINUX · DEVOPS · TROUBLESHOOTING
+                    {security ? "ИНФОРМАЦИОННАЯ БЕЗОПАСНОСТЬ · ЭКСПЕРТИЗА" : "LINUX · DEVOPS · TROUBLESHOOTING"}
                   </div>
                   <h1>
-                    Меньше теории.
-                    <br />
-                    Больше <span>«заработало».</span>
+                    {security ? <>Найдите следы.<br /><span>Обоснуйте выводы.</span></> : <>Меньше теории.<br />Больше <span>«заработало».</span></>}
                   </h1>
                   <p>
-                    Сервер уже сломан. Найдите причину, исправьте её
-                    <br className="desktop-break" /> и прокачайте навыки,
-                    которые нужны в работе.
+                    {security ? "Исследуйте журналы и копии файлов, восстановите события и подготовьте отчёт со ссылками на доказательства. Все материалы учебные." : "Сервер уже сломан. Найдите причину, исправьте её и прокачайте навыки, которые нужны в работе."}
                   </p>
-                  <button className="primary" onClick={() => go("lab/execute")}>
+                  <button className="primary" onClick={() => go(security ? "lab/ir-ssh" : "lab/execute")}>
                     <Terminal size={18} />
                     Попробовать первое задание
                     <ArrowRight size={17} />
@@ -221,7 +226,19 @@ function App() {
                     В браузере. В своём темпе. С правом на ошибку.
                   </small>
                 </div>
-                <div className="hero-art" aria-hidden="true">
+                {security ? (
+                  <div className="incident-method">
+                    <Shield size={36} />
+                    <h2>От следа к выводу</h2>
+                    <ol>
+                      <li>Сохранить исходные материалы</li>
+                      <li>Сопоставить события и время</li>
+                      <li>Указать источник каждого факта</li>
+                      <li>Отделить факты от предположений</li>
+                    </ol>
+                    <p>Linux-терминал, проверка отчёта и разбор с ИИ.</p>
+                  </div>
+                ) : <div className="hero-art" aria-hidden="true">
                   <div className="art-grid" />
                   <div className="floating-label">
                     <span className="online-dot" />
@@ -257,15 +274,15 @@ function App() {
                     <CheckCircle2 size={16} />
                     Понять причину. А не запомнить команду.
                   </div>
-                </div>
+                </div>}
               </section>
               <div className="stats">
-                <Stat icon={Terminal} value={String(scenarios.length)} label="учебных сценариев" />
+                <Stat icon={Terminal} value={String(catalogScenarios.length)} label="учебных сценариев" />
                 <Stat icon={Clock3} value="10–20 мин" label="на одно задание" />
                 <Stat icon={Code2} value="100%" label="практики" />
                 <Stat
                   icon={Trophy}
-                  value={`${count} / ${scenarios.length}`}
+                  value={`${catalogCount} / ${catalogScenarios.length}`}
                   label="решено вами"
                 />
               </div>
@@ -273,10 +290,10 @@ function App() {
                 <div className="section-heading">
                   <div>
                     <h2>
-                      Выберите свою следующую задачу <span>{String(scenarios.length).padStart(2, "0")}</span>
+                      {security ? "Учебные расследования" : "Выберите свою следующую задачу"} <span>{String(catalogScenarios.length).padStart(2, "0")}</span>
                     </h2>
                     <p>
-                      Небольшие неисправности. Настоящая логика диагностики.
+                      {security ? "Отчёт проверяется по фактам, источникам и сохранности материалов." : "Небольшие неисправности. Настоящая логика диагностики."}
                     </p>
                   </div>
                   <a href="#path">
@@ -322,14 +339,7 @@ function App() {
                 </div>
                 <div className="category-row">
                   <div className="tabs" role="group" aria-label="Темы">
-                    {[
-                      "Все темы",
-                      "Файловая система",
-                      "Веб-серверы",
-                      "Сети",
-                      "Процессы",
-                      "Логи",
-                    ].map((c) => (
+                    {["Все темы", ...new Set(catalogScenarios.map(s => s.category))].map((c) => (
                       <button
                         key={c}
                         className={category === c ? "active" : ""}
@@ -403,7 +413,7 @@ function App() {
                 <br />к причине.
               </h1>
               <p className="intro">
-                Шесть шагов, чтобы освоить привычку проверять гипотезы.
+                Диагностика Linux и исследование цифровых следов.
                 <br />
                 Начните с файлов, затем переходите к сервисам и процессам.
               </p>
@@ -470,7 +480,7 @@ function App() {
                   ))}
               </div>
               {count === 0 && (
-                <button className="primary" onClick={() => go("lab/execute")}>
+                <button className="primary" onClick={() => go(security ? "lab/ir-ssh" : "lab/execute")}>
                   Решить первую задачу <ArrowRight size={18} />
                 </button>
               )}
@@ -614,8 +624,8 @@ function Help({ onClose }: { onClose: () => void }) {
         <li>Выполните контрольную команду и проверьте решение.</li>
       </ol>
       <div className="tip">
-        Все 10 заданий выполняются в настоящих Linux-контейнерах. Одновременно доступна одна среда.
-        {" "}Прогресс хранится в этом браузере.
+        Все задания выполняются в настоящих Linux-контейнерах. На один аккаунт доступна одна среда. В ИБ-разделе исследуются синтетические материалы инцидентов.
+        {" "}Прогресс хранится в вашем аккаунте на сервере.
       </div>
       <button className="primary" onClick={onClose}>
         Всё понятно <ArrowRight size={16} />

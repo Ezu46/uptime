@@ -30,7 +30,7 @@ from backend.review import evidence, review
 from backend.transcript import Transcript
 from backend.scenario_checks import SPECS, command
 
-IMAGE = "uptime-local-labs:v3"
+IMAGE = os.getenv("UPTIME_LAB_IMAGE", "uptime-labs:alt-p11-v4")
 LABEL = "app.uptime.local-runner=execute-v1"
 TTL = 1800
 MAX_SESSIONS = int(os.getenv("UPTIME_MAX_SESSIONS", "4"))
@@ -163,7 +163,7 @@ async def local_origin(request: Request, call_next):
 
 
 class CreateSession(BaseModel):
-    scenario: Literal["execute", "config", "logs", "nginx", "upstream", "process", "dns", "environment", "healthcheck", "loglevel"]
+    scenario: Literal["execute", "config", "logs", "nginx", "upstream", "process", "dns", "environment", "healthcheck", "loglevel", "ir-ssh", "ir-web", "ir-integrity"]
 
 
 @app.get("/api/health")
@@ -174,7 +174,7 @@ async def health():
             return {"ready": False, "message": "Запустите Docker и дождитесь готовности."}
         code, _ = await docker("image", "inspect", IMAGE, "--format", "{{.Id}}", timeout=4)
         if code:
-            return {"ready": False, "message": "Соберите учебный образ: docker build -t uptime-local-labs:v3 backend/labs/execute"}
+            return {"ready": False, "message": "Учебный образ не найден. Администратору нужно собрать образ, указанный в UPTIME_LAB_IMAGE."}
         return {"ready": True, "message": "Docker готов. Можно запускать задачу."}
     except HTTPException as exc:
         return {"ready": False, "message": exc.detail}
@@ -267,7 +267,9 @@ async def check(sid: str, authorization: str | None = Header(default=None)):
             if passed:
                 accounts.complete(s.user_id, s.scenario)
             return {"passed": passed, "message": SPECS[s.scenario]["success"] if passed else
-                    "Пока не готово. Проверьте условия задания, настройки и работу службы. Сохраните исходный код и данные."}
+                    ("Проверьте report.json: нужны все факты, источники и номера строк. Материалы evidence должны остаться неизменными."
+                     if SPECS[s.scenario].get('forensics') else
+                     "Пока не готово. Проверьте условия задания, настройки и работу службы. Сохраните исходный код и данные.")}
         # Fixed commands only. Checker is not a writable script inside /work.
         code, output = await docker("exec", "--user", "1000:1000", s.container, "/bin/sh", "-c",
             f'test -f /work/backup.sh && test ! -L /work/backup.sh && '
@@ -298,7 +300,8 @@ async def solution_review(sid: str, authorization: str | None = Header(default=N
         else:
             spec = SPECS[s.scenario]
             facts = {"scenario": s.scenario, "passed": True, "goal": spec["goal"],
-                     "findings": [spec["success"], "Исходные файлы приложения сохранены; результат подтверждён проверкой на сервере."],
+                     "forensics": spec.get("forensics", False),
+                     "findings": [spec["success"], "Исходные материалы сохранены; результат подтверждён проверкой на сервере."],
                      "verifiedConfig": {spec["key"]: spec["value"]}}
         facts["terminalSession"] = s.transcript.snapshot()
         facts["historyAvailable"] = bool(facts["terminalSession"]["text"].strip())

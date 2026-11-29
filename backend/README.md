@@ -1,6 +1,6 @@
 # Локальный бэкенд Аптайма
 
-FastAPI + Docker + WebSocket-терминал. До 4 пользователей одновременно, отдельный контейнер на аккаунт, один процесс API; 10 сценариев.
+FastAPI + Docker + WebSocket-терминал. До 4 пользователей одновременно, отдельный контейнер на аккаунт, один процесс API; 13 сценариев: 10 Linux/DevOps и 3 ИБ.
 Нужны Python 3.11+, Node.js 22.6+ и запущенный Docker Desktop. Поддерживаются macOS/Linux.
 
 ## Подготовка
@@ -10,7 +10,7 @@ FastAPI + Docker + WebSocket-терминал. До 4 пользователей
 ```sh
 python3 -m venv backend/.venv
 backend/.venv/bin/pip install -r backend/requirements.lock.txt
-docker build -t uptime-local-labs:v3 backend/labs/execute
+docker build -t uptime-labs:alt-p11-v4 backend/labs/execute
 npm ci --prefix frontend
 ```
 
@@ -268,3 +268,11 @@ API по-прежнему запускается одним worker: лимиты
 `UPTIME_PUBLIC_ORIGIN` определяет адрес в письмах; текущий университетский адрес
 доступен только из соответствующей сети/VPN. Без SMTP интерфейс явно сообщает,
 что отправка писем ещё не подключена. После настройки перезапустите uptime-api.
+
+## ALT p11 и ИБ-сценарии (v4)
+
+Текущий образ: `uptime-labs:alt-p11-v4`, выбирается через `UPTIME_LAB_IMAGE`.
+`ir-ssh`, `ir-web`, `ir-integrity` используют синтетические материалы в `/work/evidence`.
+Результат — `/work/report.json`; нужны точные факты и ссылки на строки источников.
+Проверка сверяет хеши всех материалов. Для ИИ используется отдельный промпт анализа доказательств.
+[План миграции](../docs/alt-migration.md). Описания v3 выше оставлены для истории.

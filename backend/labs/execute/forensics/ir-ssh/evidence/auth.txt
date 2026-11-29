@@ -1,0 +1,6 @@
+2026-11-18T09:40:00Z host=alt-lab sshd: Accepted publickey for admin from 192.0.2.10 port 51000
+2026-11-18T10:00:01Z host=alt-lab sshd: Failed password for invalid user oracle from 203.0.113.45 port 52001
+2026-11-18T10:00:03Z host=alt-lab sshd: Failed password for backup from 203.0.113.45 port 52002
+2026-11-18T10:00:05Z host=alt-lab sshd: Failed password for backup from 203.0.113.45 port 52003
+2026-11-18T10:02:14Z host=alt-lab sshd: Accepted password for backup from 203.0.113.45 port 52004
+2026-11-18T10:02:15Z host=alt-lab sshd: session opened for user backup session=42

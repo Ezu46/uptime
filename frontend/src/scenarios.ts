@@ -1,5 +1,6 @@
 export type Scenario = {
   id: string;
+  track?: "security";
   title: string;
   description: string;
   category: string;
@@ -229,5 +230,75 @@ export const scenarios: Scenario[] = [
       "python worker.py"
     ],
     "explanation": "Слишком строгий уровень логирования скрывал ошибки. INFO позволяет увидеть диагностические сообщения. Задача восстанавливает наблюдаемость, а найденный сбой очереди потребует отдельного исправления."
+  },
+  {
+    "id": "ir-ssh",
+    "track": "security",
+    "title": "Чужой вход",
+    "description": "Сопоставьте неудачные попытки SSH, успешный вход и действия пользователя.",
+    "category": "Анализ журналов",
+    "level": "Средний",
+    "minutes": 20,
+    "icon": "activity",
+    "objective": "По evidence/auth.txt и evidence/audit.txt определите IP, учётную запись, время успешного входа UTC и затронутый файл. Заполните /work/report.json: для каждого вывода укажите value, source (путь внутри evidence) и line (номер строки). Исходные материалы менять нельзя.",
+    "hints": [
+      "Сначала прочитайте README.txt и перечислите материалы: find /work/evidence -type f.",
+      "Сопоставляйте события по времени и идентификаторам. nl -ba показывает номера строк. Для целостности используйте sha256sum."
+    ],
+    "solution": [
+      "cat /work/README.txt",
+      "nl -ba /work/evidence/auth.txt",
+      "nl -ba /work/evidence/audit.txt",
+      "cat > /work/report.json <<'JSON'\n{\n  \"source_ip\": {\n    \"value\": \"203.0.113.45\",\n    \"source\": \"auth.txt\",\n    \"line\": 5\n  },\n  \"account\": {\n    \"value\": \"backup\",\n    \"source\": \"auth.txt\",\n    \"line\": 5\n  },\n  \"login_utc\": {\n    \"value\": \"2026-11-18T10:02:14Z\",\n    \"source\": \"auth.txt\",\n    \"line\": 5\n  },\n  \"accessed_file\": {\n    \"value\": \"/srv/reports/clients.csv\",\n    \"source\": \"audit.txt\",\n    \"line\": 2\n  }\n}\nJSON"
+    ],
+    "explanation": "Неудачные попытки сами по себе не подтверждают вход. Успешная аутентификация и события с одним session=42 связывают учётную запись с чтением файла. По этим данным нельзя установить личность человека или доказать выгрузку файла наружу."
+  },
+  {
+    "id": "ir-web",
+    "track": "security",
+    "title": "Архив ушёл наружу?",
+    "description": "В журнале есть сканирование и успешные ответы. Установите, какой запрос действительно передал архив.",
+    "category": "Расследование веб-инцидентов",
+    "level": "Средний",
+    "minutes": 20,
+    "icon": "activity",
+    "objective": "Сопоставьте evidence/access.txt и evidence/app.txt по request_id. В /work/report.json укажите IP, путь скачанного архива, request_id и число переданных байтов (числом). Каждый вывод подкрепите source и line. Ошибки 403/404 не считаются успешной передачей. Не изменяйте evidence.",
+    "hints": [
+      "Сначала прочитайте README.txt и перечислите материалы: find /work/evidence -type f.",
+      "Сопоставляйте события по времени и идентификаторам. nl -ba показывает номера строк. Для целостности используйте sha256sum."
+    ],
+    "solution": [
+      "cat /work/README.txt",
+      "nl -ba /work/evidence/access.txt",
+      "nl -ba /work/evidence/app.txt",
+      "cat > /work/report.json <<'JSON'\n{\n  \"source_ip\": {\n    \"value\": \"198.51.100.22\",\n    \"source\": \"access.txt\",\n    \"line\": 4\n  },\n  \"downloaded_file\": {\n    \"value\": \"/exports/clients-2026-11.csv.gz\",\n    \"source\": \"app.txt\",\n    \"line\": 2\n  },\n  \"request_id\": {\n    \"value\": \"req-104\",\n    \"source\": \"app.txt\",\n    \"line\": 2\n  },\n  \"bytes_sent\": {\n    \"value\": 18432,\n    \"source\": \"app.txt\",\n    \"line\": 2\n  }\n}\nJSON"
+    ],
+    "explanation": "Ответ 200 полезно сопоставить с прикладным событием завершённой передачи. Совпадающий request_id и bytes_sent подтверждают передачу конкретного архива анонимному клиенту. Они не доказывают личность получателя или дальнейшее распространение данных."
+  },
+  {
+    "id": "ir-integrity",
+    "track": "security",
+    "title": "Что изменилось на сервере",
+    "description": "Проверьте копию файловой системы по эталонным хешам и свяжите изменение с событием аудита.",
+    "category": "Целостность данных",
+    "level": "Средний",
+    "minutes": 20,
+    "icon": "file",
+    "objective": "Сравните evidence/snapshot с evidence/baseline.sha256. В /work/report.json укажите изменённый файл (путь относительно evidence), его фактический SHA-256, учётную запись и время изменения UTC. Для хеша и пути ссылайтесь на строку baseline.sha256, для аккаунта и времени — audit.txt. Не восстанавливайте файлы: задача — сохранить и исследовать копию.",
+    "hints": [
+      "Сначала прочитайте README.txt и перечислите материалы: find /work/evidence -type f.",
+      "Сопоставляйте события по времени и идентификаторам. nl -ba показывает номера строк. Для целостности используйте sha256sum."
+    ],
+    "solution": [
+      "cat /work/README.txt",
+      "nl -ba /work/evidence/audit.txt",
+      "nl -ba /work/evidence/baseline.sha256",
+      "cd /work/evidence && sha256sum -c baseline.sha256; cd /work",
+      "sha256sum /work/evidence/snapshot/etc/app.conf",
+      "cat > /work/report.json <<'JSON'\n{\n  \"changed_file\": {\n    \"value\": \"snapshot/etc/app.conf\",\n    \"source\": \"baseline.sha256\",\n    \"line\": 1\n  },\n  \"actual_sha256\": {\n    \"value\": \"af154ced90c763c059008d128d1c7bbe6bf31cb390a917054e23e91bd7cde1a6\",\n    \"source\": \"baseline.sha256\",\n    \"line\": 1\n  },\n  \"account\": {\n    \"value\": \"deploy\",\n    \"source\": \"audit.txt\",\n    \"line\": 1\n  },\n  \"changed_utc\": {\n    \"value\": \"2026-11-18T12:05:00Z\",\n    \"source\": \"audit.txt\",\n    \"line\": 1\n  }\n}\nJSON"
+    ],
+    "explanation": "Несовпадение SHA-256 доказывает отличие от предоставленного эталона. Событие write связывает изменение с учётной записью deploy, но не доказывает личность оператора или злой умысел. Оригиналы сохраняют, рекомендации по восстановлению оформляют отдельно."
   }
 ];
+
+export const scenariosForTrack = (track: "catalog" | "security") => scenarios.filter(s => track === "security" ? s.track === "security" : s.track !== "security");

@@ -59,7 +59,7 @@ async def main(origin):
                 result.raise_for_status()
         profile = (await client.get('/api/account')).json()
         assert set(commands).issubset(profile['progress'])
-        print('All test sessions cleaned up; all 10 completions persisted.', flush=True)
+        print(f'All test sessions cleaned up; all {len(commands)} completions persisted.', flush=True)
 
 
 if __name__ == '__main__':

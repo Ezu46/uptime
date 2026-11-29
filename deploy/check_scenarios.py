@@ -1,5 +1,5 @@
 """Integration checks against disposable, isolated Docker containers; no production sessions."""
-import json,subprocess,time,uuid
+import json,subprocess,time,uuid,os
 from pathlib import Path
 from backend.scenario_checks import command,SPECS
 
@@ -17,7 +17,7 @@ def checker(name,scenario):
  return r.returncode==0,r.stderr
 
 def start(name,scenario):
- r=docker('run','-d','--rm','--name',name,'--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--pids-limit','64','--memory','128m','--memory-swap','128m','--cpus','0.5','--tmpfs','/work:rw,exec,nosuid,size=16m,uid=1000,gid=1000,mode=0700','--tmpfs','/tmp:rw,nosuid,noexec,size=8m,uid=1000,gid=1000','-e','UPTIME_SCENARIO='+scenario,'uptime-local-labs:v3')
+ r=docker('run','-d','--name',name,'--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--pids-limit','64','--memory','128m','--memory-swap','128m','--cpus','0.5','--tmpfs','/work:rw,exec,nosuid,size=16m,uid=1000,gid=1000,mode=0700','--tmpfs','/tmp:rw,nosuid,noexec,size=8m,uid=1000,gid=1000','-e','UPTIME_SCENARIO='+scenario,os.getenv('UPTIME_LAB_IMAGE','uptime-labs:alt-p11-v4'))
  assert r.returncode==0,r.stderr
  for _ in range(50):
   if docker('exec',name,'test','-f','/work/.ready').returncode==0:return

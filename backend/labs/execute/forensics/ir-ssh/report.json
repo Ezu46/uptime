@@ -1,0 +1,22 @@
+{
+  "source_ip": {
+    "value": "",
+    "source": "",
+    "line": 0
+  },
+  "account": {
+    "value": "",
+    "source": "",
+    "line": 0
+  },
+  "login_utc": {
+    "value": "",
+    "source": "",
+    "line": 0
+  },
+  "accessed_file": {
+    "value": "",
+    "source": "",
+    "line": 0
+  }
+}

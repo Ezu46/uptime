@@ -1,0 +1,2 @@
+2026-11-18T12:05:00Z user=deploy action=write path=/etc/app.conf result=success
+2026-11-18T12:06:00Z user=admin action=read path=/etc/app.conf result=success

@@ -1,8 +1,10 @@
 """Trusted checks sent by the host, not stored in the writable lab."""
 import hashlib
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).parent / 'labs' / 'execute'
+FORENSICS = json.loads((Path(__file__).parent / 'forensics_specs.json').read_text())
 SPECS = {
     'config': {'script': 'app.py', 'data': 'data.csv', 'config': 'app.conf',
                'key': 'DATA_FILE', 'value': '/work/data.csv', 'success': 'Loaded 120 records. OK',
@@ -91,7 +93,43 @@ assert 'INFO Worker started' in log and 'ERROR Queue unavailable: queue.internal
 }
 
 
+SPECS.update(FORENSICS)
+
+
+def forensic_command(scenario: str) -> str:
+    spec = FORENSICS[scenario]
+    hashes = {name: hashlib.sha256((ROOT / 'forensics' / scenario / name).read_bytes()).hexdigest()
+              for name in spec['files']}
+    # Reference facts stay on the host. Evidence is checked byte-for-byte, not just by filename.
+    return f'''import hashlib,json,stat
+from pathlib import Path
+def read(name, limit):
+    p=Path('/work')/name
+    assert not any(x.is_symlink() for x in [p, *p.parents]), 'Symlink rejected'
+    assert stat.S_ISREG(p.stat().st_mode) and p.stat().st_size <= limit, 'Invalid file'
+    return p.read_bytes()
+for name,digest in {hashes!r}.items():
+    assert hashlib.sha256(read(name,65536)).hexdigest()==digest, 'Evidence changed'
+def unique(pairs):
+    obj={{}}
+    for k,v in pairs:
+        assert k not in obj, 'Duplicate field'
+        obj[k]=v
+    return obj
+report=json.loads(read('report.json',16384),object_pairs_hook=unique)
+expected={spec['value']!r}
+assert isinstance(report,dict) and set(report)==set(expected), 'Incomplete report'
+for key,fact in expected.items():
+    item=report[key]
+    assert isinstance(item,dict) and set(item)==set(fact), 'Invalid finding'
+    assert all(type(item[k]) is type(v) and item[k]==v for k,v in fact.items()), 'Incorrect finding or citation'
+print('SCENARIO_OK')
+'''
+
+
 def command(scenario: str) -> str:
+    if scenario in FORENSICS:
+        return forensic_command(scenario)
     if scenario not in EXTRA_CHECKS:
         return _config_command(scenario)
     hashes={name:hashlib.sha256((ROOT/scenario/name).read_bytes()).hexdigest() for name in SPECS[scenario]['files']}

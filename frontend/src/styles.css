@@ -1700,3 +1700,15 @@ footer {
 .theme-toggle { flex-shrink: 0; }
 .recovery-card { max-width: 500px; margin-top: 28px; }
 [data-theme="dark"] :is(.floating-label,.section-heading h2 span) { background: #304b3b; border-color: #48634f; color: #c9e4d2; }
+
+.incident-method { flex: 1; padding: 32px; align-self: center; color: var(--dark); }
+.incident-method svg { color: var(--green); }
+.incident-method h2 { margin: 18px 0; font-size: 24px; }
+.incident-method ol { padding-left: 24px; line-height: 2; }
+.incident-method p { color: var(--muted); font-size: 14px; }
+@media (max-width: 700px) { .incident-method { padding: 0 24px 24px; align-self: stretch; } }
+@media (max-width: 900px) {
+  .hero:has(.incident-method) { flex-direction: column; }
+  .hero:has(.incident-method) .hero-copy { width: 100%; }
+  .incident-method { padding: 0 24px 24px; align-self: stretch; }
+}
