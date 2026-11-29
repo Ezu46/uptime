@@ -16,6 +16,22 @@ fi
 test -s /opt/uptime/backend/.env
 runuser -u amael -- python3 -m venv /opt/uptime/backend/.venv
 runuser -u amael -- /opt/uptime/backend/.venv/bin/pip install --no-cache-dir -r /opt/uptime/backend/requirements.lock.txt
+# PostgreSQL must already be provisioned; migrate existing SQLite before installing this release.
+runuser -u amael -- /opt/uptime/backend/.venv/bin/python - <<'PY'
+import os
+import sys
+os.chdir('/opt/uptime')
+sys.path.insert(0, '/opt/uptime')
+from dotenv import load_dotenv
+from backend import database
+import psycopg
+load_dotenv('/opt/uptime/backend/.env')
+try:
+    with psycopg.connect(database.url(), connect_timeout=5) as conn:
+        conn.execute('SELECT 1')
+except (psycopg.Error, RuntimeError):
+    sys.exit('PostgreSQL is not ready. Follow /opt/uptime/deploy/postgresql.md before starting the API.')
+PY
 systemctl enable --now docker
 docker build -t uptime-labs:alt-p11-v4 /opt/uptime/backend/labs/execute
 cat >/etc/ssh/sshd_config.d/00-uptime-key-only.conf <<'EOF'

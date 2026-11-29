@@ -1,6 +1,6 @@
 # Локальный бэкенд Аптайма
 
-FastAPI + Docker + WebSocket-терминал. До 4 пользователей одновременно, отдельный контейнер на аккаунт, один процесс API; 13 сценариев: 10 Linux/DevOps и 3 ИБ.
+FastAPI + PostgreSQL + Docker + WebSocket-терминал. До 4 пользователей одновременно, отдельный контейнер на аккаунт, один процесс API; 13 сценариев: 10 Linux/DevOps и 3 ИБ.
 Нужны Python 3.11+, Node.js 22.6+ и запущенный Docker Desktop. Поддерживаются macOS/Linux.
 
 ## Подготовка
@@ -10,8 +10,21 @@ FastAPI + Docker + WebSocket-терминал. До 4 пользователей
 ```sh
 python3 -m venv backend/.venv
 backend/.venv/bin/pip install -r backend/requirements.lock.txt
+backend/.venv/bin/python -m backend.configure_database
+docker compose --env-file backend/.env -f deploy/postgres.compose.yml up -d --wait
 docker build -t uptime-labs:alt-p11-v4 backend/labs/execute
 npm ci --prefix frontend
+```
+
+PostgreSQL 17 слушает только `127.0.0.1:55432`. Пароль генерируется и сохраняется
+в `backend/.env` с правами 600; существующие настройки ИИ и почты сохраняются.
+Данные лежат в постоянном Docker volume `uptime-storage_postgres-data`.
+Остановка контейнера не удаляет данные. Не запускайте `docker compose down -v`:
+этот флаг удаляет том базы. Инструкция [переноса SQLite и резервного копирования](../deploy/postgresql.md).
+Если есть старая `data/uptime.sqlite3`, до первого запуска нового API выполните:
+
+```sh
+backend/.venv/bin/python -m backend.migrate_sqlite data/uptime.sqlite3
 ```
 
 ## Запуск
@@ -19,7 +32,7 @@ npm ci --prefix frontend
 В первом терминале, из корня репозитория:
 
 ```sh
-backend/.venv/bin/uvicorn backend.app:app --host 127.0.0.1 --port 8000 --workers 1
+backend/.venv/bin/uvicorn backend.app:app --env-file backend/.env --host 127.0.0.1 --port 8000 --workers 1
 ```
 
 Во втором:
@@ -28,7 +41,7 @@ backend/.venv/bin/uvicorn backend.app:app --host 127.0.0.1 --port 8000 --workers
 npm run dev --prefix frontend
 ```
 
-Откройте http://127.0.0.1:5173/#lab/execute, выберите «Локальный Linux» и нажмите «Запустить Linux».
+Откройте http://127.0.0.1:5173/#lab/execute, войдите в профиль и нажмите «Запустить Linux».
 В терминале сайта:
 
 ```sh
@@ -49,20 +62,22 @@ chmod u+x /work/backup.sh
 - API при старте удаляет оставшиеся контейнеры только со своей меткой, при штатном завершении удаляет активную среду.
 - Запускайте один экземпляр API, без нескольких workers и без autoreload.
 - Терминал подключён к непривилегированному пользователю student. Контейнер без сети, томов Mac, capabilities; корень доступен только для чтения, рабочий каталог — временная память. Лимиты: 128 MiB, 0.5 CPU, 64 процесса.
-- Это локальный прототип. Не публикуйте API в сеть: учётных записей и изоляции между пользователями здесь нет. Docker является границей учебной среды, а не песочницей для недоверенных пользователей.
-- Реальные сценарии: «Доступ запрещён», «Не тот адрес», «Следы в журнале». Остальные задания и режим «Демо» работают в браузере.
-- Локальный прогресс общий для демо и реального режима и не является сертификатом прохождения.
+- Аккаунты и подтверждённый прогресс хранятся в PostgreSQL. Каждый пользователь получает отдельную учебную среду; все 13 сценариев настоящие, симуляция удалена.
+- PostgreSQL не меняет ограничения runner: реестр активных контейнеров пока находится в памяти одного процесса API. Перезапуск API завершает лаборатории, но сохраняет аккаунты и прогресс.
 - Облако, Terraform и SSH при запуске не используются.
 
 ## Проверки
 
 ```sh
-backend/.venv/bin/python -m pytest backend/test_app.py -q
+backend/.venv/bin/python -m pytest backend -q
 npm test --prefix frontend
 npm run build --prefix frontend
 ```
 
-API-тесты используют подмену Docker; реальный цикл нужно отдельно проверить при запущенном Docker.
+API-тесты используют настоящий PostgreSQL и подмену Docker; реальный цикл нужно отдельно проверить при запущенном Docker.
+Для каждого теста создаётся отдельная схема `uptime_test_<uuid>`, затем удаляется.
+Адрес тестовой базы берётся из `UPTIME_TEST_DATABASE_URL`, либо из локального `backend/.env`;
+таблицы приложения не очищаются. Пользователю БД нужны права создания схем.
 API: GET /api/health, POST /api/sessions, GET/DELETE /api/sessions/{id}, POST /api/sessions/{id}/check.
 Сессии требуют Bearer-токен, терминал /api/sessions/{id}/terminal — токен первым JSON-сообщением.
 Vite проксирует /api и WebSocket на порт 8000. Production preview не является режимом запуска полного приложения.
@@ -93,8 +108,8 @@ Vite проксирует /api и WebSocket на порт 8000. Production previ
 После изменения решения нажмите проверку ещё раз.
 
 Без конфигурации показывается «Разбор по правилам», без вызова нейросети.
-Скопируйте `backend/.env.example` в `backend/.env`, заполните его локально,
-затем запустите API из корня репозитория:
+Добавьте настройки ИИ из `backend/.env.example` в уже созданный `backend/.env`,
+сохранив настройки PostgreSQL, затем запустите API из корня репозитория:
 
 ```sh
 backend/.venv/bin/uvicorn backend.app:app --env-file backend/.env --host 127.0.0.1 --port 8000 --workers 1
@@ -234,12 +249,14 @@ backend/.venv/bin/python deploy/smoke.py http://10.19.84.168 --review
 ### Аккаунты и прогресс
 Регистрация и вход доступны на странице «Мой профиль». Логин: 3–32 латинских символа,
 пароль: 8–128 символов. Пароли хешируются scrypt; сессия входа действует 30 дней,
-cookie HttpOnly / SameSite=Lax (Secure при HTTPS). Восстановление пароля пока отсутствует.
+cookie HttpOnly / SameSite=Lax (Secure при HTTPS). Восстановление пароля работает после настройки SMTP.
 При выходе активная учебная среда пользователя удаляется.
 
-SQLite хранится в `data/uptime.sqlite3` в корне проекта либо по `UPTIME_DATABASE_PATH`.
+Основная база — PostgreSQL, подключение задаётся в `UPTIME_DATABASE_URL`.
+Пул содержит до 8 подключений; схема создаётся при старте API, а не в каждом запросе.
 Данные не входят в Git и сохраняются между перезапусками / обновлениями кода.
-Для резервного копирования работающей базы используйте SQLite backup API.
+Для резервного копирования используйте `pg_dump`; SQLite остаётся только источником
+для однократного импорта через `backend.migrate_sqlite`. Автоматического отката на SQLite нет.
 Даты первых успешных серверных проверок сохраняются отдельно для каждого пользователя.
 Старые отметки из localStorage не импортируются как подтверждённые решения.
 Все изменяющие API-запросы требуют `X-Uptime-Request: 1`; API не разрешает CORS.

@@ -29,7 +29,7 @@ def test_verification_reset_and_single_use(mailbox):
     assert c.post('/api/account/forgot-password',json={'email':email}).status_code==200
     _,token,purpose=sent[-1];assert purpose=='reset'
     with accounts.db() as conn:
-        assert conn.execute('SELECT token FROM email_links').fetchone()[0]!=token
+        assert conn.execute('SELECT token FROM email_links').fetchone()['token']!=token
     body={'token':token,'password':'new-password','confirmation':'different-password'}
     assert c.post('/api/account/reset-password',json=body).status_code==400
     body['confirmation']=body['password']
@@ -43,12 +43,12 @@ def test_verification_reset_and_single_use(mailbox):
 def test_expired_link_and_mail_failure(mailbox,monkeypatch):
     c,sent=mailbox
     c.post('/api/account/email',json={'email':'student@example.com','current_password':'test-password-123'})
-    with accounts.db() as conn:conn.execute('UPDATE email_links SET expires=?',(time.time()-1,))
+    with accounts.db() as conn:conn.execute('UPDATE email_links SET expires=%s',(time.time()-1,))
     assert c.post('/api/account/email/verify',json={'token':sent[-1][1]}).status_code==400
     def fail(*args):raise RuntimeError('smtp unavailable')
     monkeypatch.setattr(mail_auth,'send',fail)
     assert c.post('/api/account/email',json={'email':'student@example.com','current_password':'test-password-123'}).status_code==503
-    with accounts.db() as conn:assert conn.execute('SELECT count(*) FROM email_links').fetchone()[0]==0
+    with accounts.db() as conn:assert conn.execute('SELECT count(*) FROM email_links').fetchone()['count']==0
 
 def test_email_not_reassigned_and_unavailable(mailbox,monkeypatch):
     c,sent=mailbox

@@ -1,3 +1,4 @@
+import asyncio
 import time
 from unittest.mock import AsyncMock
 
@@ -7,9 +8,10 @@ from backend import app as runner
 
 
 @pytest.fixture
-def api(monkeypatch, tmp_path):
-    monkeypatch.setenv("UPTIME_DATABASE_PATH", str(tmp_path / "test.sqlite3"))
+def api(monkeypatch, pg_database):
     runner.sessions.clear()
+    # Each TestClient lifespan has its own loop; don't reuse a lock bound by another test.
+    monkeypatch.setattr(runner, 'creation_lock', asyncio.Lock())
     fake = AsyncMock(return_value=(0, ""))
     monkeypatch.setattr(runner, "docker", fake)
     with TestClient(runner.app) as client:

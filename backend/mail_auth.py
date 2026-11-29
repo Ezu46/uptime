@@ -1,5 +1,4 @@
 """Email verification and single-use password recovery links."""
-import hashlib
 import os
 import secrets
 import smtplib
@@ -10,15 +9,10 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from backend import accounts
+from backend.database import attempt
+from psycopg.errors import UniqueViolation
 
 router = APIRouter(prefix='/api/account')
-
-def setup():
-    with accounts.db() as c:
-        c.executescript('''
-        CREATE TABLE IF NOT EXISTS emails(user_id TEXT PRIMARY KEY, address TEXT UNIQUE NOT NULL);
-        CREATE TABLE IF NOT EXISTS email_links(token TEXT PRIMARY KEY, user_id TEXT NOT NULL, address TEXT NOT NULL, purpose TEXT NOT NULL, expires REAL NOT NULL);
-        ''')
 
 def ready():
     return all(os.getenv(k) for k in ('UPTIME_SMTP_HOST','UPTIME_SMTP_FROM','UPTIME_PUBLIC_ORIGIN'))
@@ -31,10 +25,7 @@ def address(value):
     return value
 
 def throttle(key, limit):
-    with accounts.db() as c:
-        c.execute('DELETE FROM attempts WHERE started<?',(time.time()-900,))
-        c.execute('INSERT INTO attempts VALUES (?,?,1) ON CONFLICT(ip) DO UPDATE SET count=count+1',(key,time.time()))
-        count=c.execute('SELECT count FROM attempts WHERE ip=?',(key,)).fetchone()[0]
+    count=attempt(key)
     if count>limit:
         raise HTTPException(429,'Слишком много запросов. Повторите через 15 минут.')
 
@@ -55,16 +46,15 @@ def send(address, token, purpose):
 def issue(user_id, email, purpose):
     token=secrets.token_urlsafe(32); hashed=accounts.digest(token)
     with accounts.db() as c:
-        c.execute('DELETE FROM email_links WHERE expires<?',(time.time(),))
-        c.execute('INSERT INTO email_links VALUES (?,?,?,?,?)',(hashed,user_id,email,purpose,time.time()+1800))
+        c.execute('DELETE FROM email_links WHERE user_id=%s AND expires<%s',(user_id,time.time()))
+        c.execute('INSERT INTO email_links VALUES (%s,%s,%s,%s,%s)',(hashed,user_id,email,purpose,time.time()+1800))
     try: send(email,token,purpose)
     except Exception:
-        with accounts.db() as c: c.execute('DELETE FROM email_links WHERE token=?',(hashed,))
+        with accounts.db() as c: c.execute('DELETE FROM email_links WHERE token=%s',(hashed,))
         raise HTTPException(503,'Не удалось отправить письмо. Попробуйте позже.')
 
 def require_mail():
     if not ready(): raise HTTPException(503,'Отправка писем ещё не подключена.')
-    setup()
 
 class Email(BaseModel):
     email: str = Field(min_length=3,max_length=254)
@@ -78,10 +68,10 @@ class Reset(Token):
 
 @router.get('/email')
 def status(request:Request):
-    user=accounts.current(request.cookies.get(accounts.COOKIE));setup()
+    user=accounts.current(request.cookies.get(accounts.COOKIE))
     with accounts.db() as c:
-        row=c.execute('SELECT address FROM emails WHERE user_id=?',(user['id'],)).fetchone()
-    return {'email':row[0] if row else None,'available':ready()}
+        row=c.execute('SELECT address FROM emails WHERE user_id=%s',(user['id'],)).fetchone()
+    return {'email':row['address'] if row else None,'available':ready()}
 
 @router.post('/email')
 def request_verification(body:VerifyEmail,request:Request):
@@ -89,28 +79,41 @@ def request_verification(body:VerifyEmail,request:Request):
     email=address(body.email)
     throttle('verify:'+user['id'],5)
     with accounts.db() as c:
-        stored=c.execute('SELECT password FROM users WHERE id=?',(user['id'],)).fetchone()[0]
+        stored=c.execute('SELECT password FROM users WHERE id=%s',(user['id'],)).fetchone()['password']
     salt,expected=stored.split(':')
     import hmac
     if not hmac.compare_digest(accounts.password_hash(body.current_password,salt),expected):
         raise HTTPException(400,'Текущий пароль указан неверно.')
     # Don't disclose whether an email is attached to another account.
     with accounts.db() as c:
-        taken=c.execute('SELECT 1 FROM emails WHERE address=? AND user_id<>?',(email,user['id'])).fetchone()
+        taken=c.execute('SELECT 1 FROM emails WHERE address=%s AND user_id<>%s',(email,user['id'])).fetchone()
     if not taken: issue(user['id'],email,'verify')
     return {'message':'Если адрес доступен, на него отправлено письмо. Перейдите по ссылке, чтобы подтвердить почту.'}
 
+def locked_link(c, token, purpose):
+    # Lock the user before the link, consistently with login/password changes.
+    # Re-read after acquiring the lock: another request may have consumed the link.
+    hashed=accounts.digest(token)
+    row=c.execute('SELECT user_id FROM email_links WHERE token=%s', (hashed,)).fetchone()
+    if row:
+        c.execute('SELECT id FROM users WHERE id=%s FOR UPDATE', (row['user_id'],)).fetchone()
+        row=c.execute('SELECT * FROM email_links WHERE token=%s AND purpose=%s AND expires>%s FOR UPDATE',
+                      (hashed, purpose, time.time())).fetchone()
+    if not row:
+        raise HTTPException(400,'Ссылка недействительна или устарела. Запросите новое письмо.')
+    return row
+
 @router.post('/email/verify')
 def verify(body:Token):
-    setup()
     with accounts.db() as c:
-        c.execute('BEGIN IMMEDIATE')
-        row=c.execute('SELECT * FROM email_links WHERE token=? AND purpose="verify" AND expires>?',(accounts.digest(body.token),time.time())).fetchone()
-        if not row: raise HTTPException(400,'Ссылка недействительна или устарела. Запросите новое письмо.')
-        if c.execute('SELECT 1 FROM emails WHERE address=? AND user_id<>?',(row['address'],row['user_id'])).fetchone():
+        row=locked_link(c, body.token, 'verify')
+        if c.execute('SELECT 1 FROM emails WHERE address=%s AND user_id<>%s',(row['address'],row['user_id'])).fetchone():
             raise HTTPException(400,'Этот адрес недоступен. Укажите другую почту в профиле.')
-        c.execute('INSERT INTO emails VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET address=excluded.address',(row['user_id'],row['address']))
-        c.execute('DELETE FROM email_links WHERE user_id=?',(row['user_id'],))
+        try:
+            c.execute('INSERT INTO emails VALUES (%s,%s) ON CONFLICT(user_id) DO UPDATE SET address=excluded.address',(row['user_id'],row['address']))
+        except UniqueViolation:
+            raise HTTPException(400,'Этот адрес недоступен. Укажите другую почту в профиле.') from None
+        c.execute('DELETE FROM email_links WHERE user_id=%s',(row['user_id'],))
     return {'message':'Почта подтверждена. Теперь её можно использовать для восстановления пароля.'}
 
 @router.post('/forgot-password')
@@ -119,22 +122,19 @@ def forgot(body:Email,request:Request):
     throttle('forgot-ip:'+(request.client.host if request.client else 'unknown'),15)
     throttle('forgot-email:'+accounts.digest(email),5)
     with accounts.db() as c:
-        row=c.execute('SELECT user_id FROM emails WHERE address=?',(email,)).fetchone()
+        row=c.execute('SELECT user_id FROM emails WHERE address=%s',(email,)).fetchone()
     if row:
-        try: issue(row[0],email,'reset')
+        try: issue(row['user_id'],email,'reset')
         except HTTPException: pass # Same response for registered and unknown addresses.
     return {'message':'Если эта почта подтверждена в профиле, на неё отправлена ссылка для восстановления пароля.'}
 
 @router.post('/reset-password')
 def reset(body:Reset):
-    setup()
     if body.password!=body.confirmation: raise HTTPException(400,'Пароли не совпадают.')
     with accounts.db() as c:
-        c.execute('BEGIN IMMEDIATE')
-        row=c.execute('SELECT * FROM email_links WHERE token=? AND purpose="reset" AND expires>?',(accounts.digest(body.token),time.time())).fetchone()
-        if not row: raise HTTPException(400,'Ссылка недействительна или устарела. Запросите новое письмо.')
+        row=locked_link(c, body.token, 'reset')
         salt=secrets.token_hex(16)
-        c.execute('UPDATE users SET password=? WHERE id=?',(salt+':'+accounts.password_hash(body.password,salt),row['user_id']))
-        c.execute('DELETE FROM logins WHERE user_id=?',(row['user_id'],))
-        c.execute('DELETE FROM email_links WHERE user_id=?',(row['user_id'],))
+        c.execute('UPDATE users SET password=%s WHERE id=%s',(salt+':'+accounts.password_hash(body.password,salt),row['user_id']))
+        c.execute('DELETE FROM logins WHERE user_id=%s',(row['user_id'],))
+        c.execute('DELETE FROM email_links WHERE user_id=%s',(row['user_id'],))
     return {'message':'Пароль изменён. Войдите в профиль с новым паролем.'}

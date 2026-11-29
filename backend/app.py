@@ -25,7 +25,7 @@ from fastapi import FastAPI, Header, HTTPException, Request, WebSocket, WebSocke
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from backend import accounts, mail_auth
+from backend import accounts, mail_auth, database
 from backend.review import evidence, review
 from backend.transcript import Transcript
 from backend.scenario_checks import SPECS, command
@@ -96,8 +96,15 @@ async def remove_session(s: Session):
 
 
 async def reap():
+    next_cleanup = 0
     while True:
         await asyncio.sleep(5)
+        if time.monotonic() >= next_cleanup:
+            try:
+                await asyncio.to_thread(database.cleanup)
+            except database.DatabaseUnavailable:
+                log.warning("PostgreSQL unavailable during expired account data cleanup; will retry")
+            next_cleanup = time.monotonic() + 300
         for s in list(sessions.values()):
             if s.expires <= time.time():
                 try:
@@ -108,28 +115,44 @@ async def reap():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # A single API process is supported; clean only this runner's labelled containers.
+    await asyncio.to_thread(database.start)
     try:
-        code, output = await docker("ps", "-aq", "--filter", f"label={LABEL}")
-        if not code:
-            for cid in output.split():
-                await docker("rm", "-f", cid)
-    except HTTPException:
-        pass  # Health endpoint reports Docker readiness; API still starts.
-    task = asyncio.create_task(reap())
-    yield
-    task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await task
-    for s in list(sessions.values()):
-        with contextlib.suppress(HTTPException):
-            await remove_session(s)
+        # A single API process is supported; clean only this runner's labelled containers.
+        try:
+            code, output = await docker("ps", "-aq", "--filter", f"label={LABEL}")
+            if not code:
+                for cid in output.split():
+                    await docker("rm", "-f", cid)
+        except HTTPException:
+            pass  # Health endpoint reports Docker readiness; API still starts.
+        task = asyncio.create_task(reap())
+        try:
+            yield
+        finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+            for s in list(sessions.values()):
+                with contextlib.suppress(HTTPException):
+                    await remove_session(s)
+    finally:
+        await asyncio.to_thread(database.stop)
 
 
 app = FastAPI(title="Аптайм — локальный runner", lifespan=lifespan)
 app.include_router(accounts.router)
 app.include_router(mail_auth.router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
+
+
+def database_error():
+    return JSONResponse({"detail": "База данных временно недоступна. Попробуйте позже."},
+                        status_code=503, headers={"Cache-Control": "no-store", "Retry-After": "5"})
+
+
+@app.exception_handler(database.DatabaseUnavailable)
+async def database_unavailable(request, exc):
+    return database_error()
 
 
 @app.middleware("http")
@@ -141,19 +164,23 @@ async def local_origin(request: Request, call_next):
         return JSONResponse({"detail": "Отсутствует заголовок защиты запроса"}, status_code=403)
     if request.url.path.startswith("/api/sessions"):
         try:
-            user = accounts.current(request.cookies.get(accounts.COOKIE))
+            user = await asyncio.to_thread(accounts.current, request.cookies.get(accounts.COOKIE))
             request.state.user = user
             sid = request.url.path.split("/")[3] if request.url.path.count("/") >= 3 else None
             if sid in sessions and sessions[sid].user_id != user["id"]:
                 return JSONResponse({"detail": "Нет доступа к этой среде."}, status_code=403)
+        except database.DatabaseUnavailable:
+            return database_error()
         except HTTPException as exc:
             return JSONResponse({"detail": exc.detail},status_code=exc.status_code)
     if request.url.path == "/api/account/logout" and request.method == "POST":
         try:
-            user = accounts.current(request.cookies.get(accounts.COOKIE))
+            user = await asyncio.to_thread(accounts.current, request.cookies.get(accounts.COOKIE))
             for session in list(sessions.values()):
                 if session.user_id == user["id"]:
                     await remove_session(session)
+        except database.DatabaseUnavailable:
+            return database_error()
         except HTTPException as exc:
             if exc.status_code != 401:
                 return JSONResponse({"detail": exc.detail},status_code=exc.status_code)
@@ -168,6 +195,10 @@ class CreateSession(BaseModel):
 
 @app.get("/api/health")
 async def health():
+    try:
+        await asyncio.to_thread(database.ping)
+    except database.DatabaseUnavailable:
+        return {"ready": False, "message": "База данных временно недоступна. Попробуйте позже."}
     try:
         code, _ = await docker("ps", "--format", "{{.ID}}", timeout=4)
         if code:
@@ -265,7 +296,7 @@ async def check(sid: str, authorization: str | None = Header(default=None)):
                                         "/usr/bin/python3", "-I", "-c", command(s.scenario), timeout=5)
             passed = code == 0 and output.strip() == "SCENARIO_OK"
             if passed:
-                accounts.complete(s.user_id, s.scenario)
+                await asyncio.to_thread(accounts.complete, s.user_id, s.scenario)
             return {"passed": passed, "message": SPECS[s.scenario]["success"] if passed else
                     ("Проверьте report.json: нужны все факты, источники и номера строк. Материалы evidence должны остаться неизменными."
                      if SPECS[s.scenario].get('forensics') else
@@ -277,7 +308,7 @@ async def check(sid: str, authorization: str | None = Header(default=None)):
             'test -x /work/backup.sh && /work/backup.sh', timeout=5)
         passed = code == 0 and output.strip() == "Backup complete"
         if passed:
-            accounts.complete(s.user_id, s.scenario)
+            await asyncio.to_thread(accounts.complete, s.user_id, s.scenario)
         return {"passed": passed, "message": "Успех! Скрипт запускается, содержимое не изменено." if passed else "Пока не готово. Скрипт должен сохранить исходное содержимое и запускаться пользователем student."}
 
 
@@ -333,7 +364,7 @@ async def terminal(ws: WebSocket, sid: str):
         if not isinstance(first, dict):
             raise ValueError("Expected an authentication object")
         s = authorized(sid, "Bearer " + str(first.get("token", "")))
-        user = accounts.current(ws.cookies.get(accounts.COOKIE))
+        user = await asyncio.to_thread(accounts.current, ws.cookies.get(accounts.COOKIE))
         if s.user_id != user["id"]:
             raise HTTPException(403, "Нет доступа к этой среде.")
         alive(s)
@@ -382,7 +413,7 @@ async def terminal(ws: WebSocket, sid: str):
         async def watch_account():
             while True:
                 await asyncio.sleep(5)
-                accounts.current(ws.cookies.get(accounts.COOKIE))
+                await asyncio.to_thread(accounts.current, ws.cookies.get(accounts.COOKIE))
 
         async def read_input():
             while True:

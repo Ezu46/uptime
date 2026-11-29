@@ -27,8 +27,8 @@ def test_verified_progress_persists_and_is_private(api):
             ws.send_json({'token':session['token']})
             assert ws.receive_json()['type']=='error'
     with accounts.db() as c:
-        assert c.execute('SELECT count(*) FROM progress').fetchone()[0]==1
-        assert 'test-password' not in c.execute('SELECT password FROM users WHERE username="tester"').fetchone()[0]
+        assert c.execute('SELECT count(*) FROM progress').fetchone()['count']==1
+        assert 'test-password' not in c.execute("SELECT password FROM users WHERE username='tester'").fetchone()['password']
     docker.return_value=(0,'')
     assert client.post('/api/account/logout').status_code==200
     assert client.get('/api/account').status_code==401
@@ -83,3 +83,18 @@ def test_password_change_rate_limit(api):
     for _ in range(10):
         assert client.post('/api/account/password',json=body).status_code == 400
     assert client.post('/api/account/password',json=body).status_code == 429
+
+
+def test_database_outage_is_reported_without_details(api, monkeypatch):
+    from backend import database
+    client, _ = api
+    def unavailable(*args):
+        raise database.DatabaseUnavailable('private database details')
+    monkeypatch.setattr(database, 'ping', unavailable)
+    assert client.get('/api/health').json()['ready'] is False
+    monkeypatch.setattr(accounts, 'current', unavailable)
+    for method, path in [('get', '/api/account'), ('post', '/api/sessions'), ('post', '/api/account/logout')]:
+        response = getattr(client, method)(path)
+        assert response.status_code == 503
+        assert 'private' not in response.text
+        assert response.headers['Cache-Control'] == 'no-store'

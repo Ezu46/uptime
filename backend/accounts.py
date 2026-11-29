@@ -1,38 +1,19 @@
 """Persistent accounts and verified progress. Only password hashes and token hashes are stored."""
-from contextlib import contextmanager
 import hashlib
 import hmac
 import os
 import re
 import secrets
-import sqlite3
 import time
-from pathlib import Path
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
+from psycopg.errors import UniqueViolation
+from backend.database import db, attempt
 
 router = APIRouter(prefix='/api/account')
 COOKIE = 'uptime_account'
 TTL = 30 * 86400
-
-@contextmanager
-def db():
-    path = Path(os.getenv('UPTIME_DATABASE_PATH', str(Path(__file__).parent.parent / 'data/uptime.sqlite3')))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, timeout=10)
-    conn.row_factory = sqlite3.Row
-    conn.executescript('''
-    CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS logins(token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL);
-    CREATE TABLE IF NOT EXISTS progress(user_id TEXT NOT NULL, scenario TEXT NOT NULL, date TEXT NOT NULL, PRIMARY KEY(user_id,scenario));
-    CREATE TABLE IF NOT EXISTS attempts(ip TEXT PRIMARY KEY, started REAL NOT NULL, count INTEGER NOT NULL);
-    ''')
-    try:
-        with conn:
-            yield conn
-    finally:
-        conn.close()
 
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
@@ -42,18 +23,18 @@ def password_hash(password, salt):
 
 def current(token):
     with db() as c:
-        row = c.execute('SELECT u.id,u.username,u.name FROM users u JOIN logins l ON u.id=l.user_id WHERE l.token=? AND l.expires>?', (digest(token or ''),time.time())).fetchone()
+        row = c.execute('SELECT u.id,u.username,u.name FROM users u JOIN logins l ON u.id=l.user_id WHERE l.token=%s AND l.expires>%s', (digest(token or ''),time.time())).fetchone()
     if not row:
         raise HTTPException(401, 'Войдите в профиль, чтобы продолжить.')
     return dict(row)
 
 def complete(user_id, scenario):
     with db() as c:
-        c.execute('INSERT OR IGNORE INTO progress VALUES (?,?,?)', (user_id,scenario,datetime.now(timezone.utc).isoformat()))
+        c.execute('INSERT INTO progress VALUES (%s,%s,%s) ON CONFLICT(user_id,scenario) DO NOTHING', (user_id,scenario,datetime.now(timezone.utc).isoformat()))
 
 def snapshot(user):
     with db() as c:
-        rows = c.execute('SELECT scenario,date FROM progress WHERE user_id=?', (user['id'],)).fetchall()
+        rows = c.execute('SELECT scenario,date FROM progress WHERE user_id=%s', (user['id'],)).fetchall()
     return {'user':user,'progress':{r['scenario']:{'date':r['date']} for r in rows}}
 
 class Credentials(BaseModel):
@@ -69,28 +50,23 @@ def authenticate(body, request, response, register=False):
     if not re.fullmatch(r'[a-z0-9_.-]{3,32}', username):
         raise HTTPException(400,'Логин: 3–32 латинские буквы, цифры, точки, дефисы или подчёркивания.')
     ip = request.client.host if request.client else 'unknown'
-    with db() as c:
-        now = time.time()
-        c.execute('DELETE FROM attempts WHERE started<?',(now-900,))
-        c.execute('INSERT INTO attempts VALUES (?,?,1) ON CONFLICT(ip) DO UPDATE SET count=count+1',(ip,now))
-        count = c.execute('SELECT count FROM attempts WHERE ip=?',(ip,)).fetchone()[0]
+    count = attempt(ip)
     if count > 30:
         raise HTTPException(429,'Слишком много попыток. Повторите через 15 минут.')
     with db() as c:
         if register:
             salt=secrets.token_hex(16)
             try:
-                c.execute('INSERT INTO users VALUES (?,?,?,?)',(secrets.token_hex(16),username,body.name.strip() or username,salt+':'+password_hash(body.password,salt)))
-            except sqlite3.IntegrityError:
+                c.execute('INSERT INTO users VALUES (%s,%s,%s,%s)',(secrets.token_hex(16),username,body.name.strip() or username,salt+':'+password_hash(body.password,salt)))
+            except UniqueViolation:
                 raise HTTPException(409,'Этот логин уже занят.')
-        row=c.execute('SELECT * FROM users WHERE username=?',(username,)).fetchone()
+        row=c.execute('SELECT * FROM users WHERE username=%s FOR UPDATE',(username,)).fetchone()
         salt, expected = row['password'].split(':') if row else ('00'*16,'00'*64)
         valid=hmac.compare_digest(password_hash(body.password,salt),expected)
         if not row or not valid:
             raise HTTPException(401,'Неверный логин или пароль.')
         token=secrets.token_urlsafe(32)
-        c.execute('DELETE FROM logins WHERE expires<?',(time.time(),))
-        c.execute('INSERT INTO logins VALUES (?,?,?)',(digest(token),row['id'],time.time()+TTL))
+        c.execute('INSERT INTO logins VALUES (%s,%s,%s)',(digest(token),row['id'],time.time()+TTL))
     response.set_cookie(COOKIE,token,max_age=TTL,httponly=True,samesite='lax',secure=os.getenv('UPTIME_PUBLIC_ORIGIN','').startswith('https://'),path='/')
     response.headers['Cache-Control']='no-store'
     return snapshot({k:row[k] for k in ('id','username','name')})
@@ -114,14 +90,14 @@ def rename(body:Name,request:Request):
     if not name:
         raise HTTPException(400,'Введите имя.')
     with db() as c:
-        c.execute('UPDATE users SET name=? WHERE id=?',(name,user['id']))
+        c.execute('UPDATE users SET name=%s WHERE id=%s',(name,user['id']))
     user['name']=name
     return snapshot(user)
 
 @router.post('/logout')
 def logout(request:Request,response:Response):
     with db() as c:
-        c.execute('DELETE FROM logins WHERE token=?',(digest(request.cookies.get(COOKIE,'')),))
+        c.execute('DELETE FROM logins WHERE token=%s',(digest(request.cookies.get(COOKIE,'')),))
     response.delete_cookie(COOKIE,path='/')
     return {'ok':True}
 
@@ -136,28 +112,21 @@ def change_password(body: PasswordChange, request: Request):
     user = current(request.cookies.get(COOKIE))
     if body.new_password != body.confirmation:
         raise HTTPException(400, 'Пароли не совпадают.')
-    with db() as c:
-        now = time.time()
-        key = 'password:' + user['id']
-        c.execute('DELETE FROM attempts WHERE started<?', (now - 900,))
-        c.execute('INSERT INTO attempts VALUES (?,?,1) ON CONFLICT(ip) DO UPDATE SET count=count+1', (key, now))
-        count = c.execute('SELECT count FROM attempts WHERE ip=?', (key,)).fetchone()[0]
+    count = attempt('password:' + user['id'])
     if count > 10:
         raise HTTPException(429, 'Слишком много попыток. Повторите через 15 минут.')
     with db() as c:
         # Serialize credential changes and session revocation in one transaction.
-        c.execute('BEGIN IMMEDIATE')
-        if not c.execute('SELECT 1 FROM logins WHERE token=? AND user_id=? AND expires>?', (token, user['id'], time.time())).fetchone():
+        stored = c.execute('SELECT password FROM users WHERE id=%s FOR UPDATE', (user['id'],)).fetchone()['password']
+        if not c.execute('SELECT 1 FROM logins WHERE token=%s AND user_id=%s AND expires>%s', (token, user['id'], time.time())).fetchone():
             raise HTTPException(401, 'Войдите в профиль, чтобы продолжить.')
-        stored = c.execute('SELECT password FROM users WHERE id=?', (user['id'],)).fetchone()[0]
         salt, expected = stored.split(':')
         if not hmac.compare_digest(password_hash(body.current_password, salt), expected):
             raise HTTPException(400, 'Текущий пароль указан неверно.')
         if body.new_password == body.current_password:
             raise HTTPException(400, 'Новый пароль должен отличаться от текущего.')
         salt = secrets.token_hex(16)
-        c.execute('UPDATE users SET password=? WHERE id=?', (salt + ':' + password_hash(body.new_password, salt), user['id']))
-        c.execute('DELETE FROM logins WHERE user_id=? AND token<>?', (user['id'], token))
-        if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='email_links'").fetchone():
-            c.execute('DELETE FROM email_links WHERE user_id=?', (user['id'],))
+        c.execute('UPDATE users SET password=%s WHERE id=%s', (salt + ':' + password_hash(body.new_password, salt), user['id']))
+        c.execute('DELETE FROM logins WHERE user_id=%s AND token<>%s', (user['id'], token))
+        c.execute('DELETE FROM email_links WHERE user_id=%s', (user['id'],))
     return snapshot(user)
