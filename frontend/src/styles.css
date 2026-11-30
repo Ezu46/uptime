@@ -1163,9 +1163,26 @@ footer {
 }
 .solution-code code {
   display: block;
+  white-space: pre-wrap;
   margin: 8px 0;
   font-size: 10px;
   color: #426e50;
+}
+.solution-gate {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  line-height: 1.7;
+}
+.solution-gate > svg {
+  color: var(--green);
+}
+.solution-gate h3 {
+  margin-top: 12px;
+  font-size: 15px;
+}
+.solution-gate .secondary {
+  margin-top: 8px;
 }
 .subtle {
   font-size: 10px !important;
@@ -1637,8 +1654,8 @@ footer {
   }
 }
 /* Local Linux runner */
-.real-badge{display:inline-block;margin-left:8px;color:#2f8759;background:#e8f5ed;padding:3px 5px;border-radius:3px;font-size:8px}.real-terminal-panel{align-self:start;min-height:0}.live-terminal{min-width:0;min-height:0;height:460px;flex:none;contain:size;padding:14px 9px 10px 15px;overflow:hidden}.live-terminal .xterm{height:100%}.live-empty{padding:42px 25px;min-height:430px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#b9d0c1;flex:1}.live-empty h2{margin:20px 0 12px;font-size:24px}.live-empty p{max-width:330px;font-size:12px;color:#89a492}.linux-symbol{border:1px solid #486453;padding:20px;border-radius:16px;color:#85bd97;background:#273e31}.live-empty .health-status{color:#a0beab;font-size:11px;border:1px solid #344e3f;border-radius:5px;padding:10px}.refresh-health{font-size:11px;color:#9ac0a6;text-decoration:underline;margin-top:16px}.terminal-footer button{color:#bcaa93;font-size:10px;display:flex;align-items:center;gap:5px}.primary:disabled{opacity:.5;cursor:not-allowed}.terminal-header button:disabled{opacity:.4}.terminal-footer{gap:12px;flex-wrap:wrap}.terminal-footer>span{max-width:100%;line-height:1.7}.live-terminal .xterm-helper-textarea{outline:0!important}.xterm-screen{max-width:100%}
-@media(max-width:560px){.live-terminal{height:380px}.live-empty{min-height:350px}.real-badge{font-size:9px}}
+.real-terminal-panel{align-self:start;min-height:0}.live-terminal{min-width:0;min-height:0;height:460px;flex:none;contain:size;padding:14px 9px 10px 15px;overflow:hidden}.live-terminal .xterm{height:100%}.live-empty{padding:42px 25px;min-height:430px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#b9d0c1;flex:1}.live-empty h2{margin:20px 0 12px;font-size:24px}.live-empty p{max-width:330px;font-size:12px;color:#89a492}.linux-symbol{border:1px solid #486453;padding:20px;border-radius:16px;color:#85bd97;background:#273e31}.live-empty .health-status{color:#a0beab;font-size:11px;border:1px solid #344e3f;border-radius:5px;padding:10px}.refresh-health{font-size:11px;color:#9ac0a6;text-decoration:underline;margin-top:16px}.terminal-footer button{color:#bcaa93;font-size:10px;display:flex;align-items:center;gap:5px}.primary:disabled{opacity:.5;cursor:not-allowed}.terminal-header button:disabled{opacity:.4}.terminal-footer{gap:12px;flex-wrap:wrap}.terminal-footer>span{max-width:100%;line-height:1.7}.live-terminal .xterm-helper-textarea{outline:0!important}.xterm-screen{max-width:100%}
+@media(max-width:560px){.live-terminal{height:380px}.live-empty{min-height:350px}}
 
 .solution-review { margin-top: 20px; padding: 18px; border: 1px solid #cbdacf; border-radius: 12px; background: #f3f8f4; }
 .solution-review h3, .solution-review h4 { margin: 0 0 12px; }
@@ -1684,7 +1701,7 @@ footer {
 [data-theme="dark"] :is(input,select,.account-card input,.search input) { background: #111c17; color: #e5eee9; border-color: #425a4c; }
 [data-theme="dark"] input::placeholder { color: #93a79b; }
 [data-theme="dark"] :is(.hero h1 span,.side-course a,.task-tabs button.active,.card-bottom>button,.section-heading>a,.text-button,.tip code,.solution-code code,.step.done,.tiny-icon,.stat svg,.path-list>button>svg,.result.success) { color: #80d5a8; }
-[data-theme="dark"] :is(nav a.selected,.tabs button.active,.step.done,.real-badge,.level,.scenario-icon,.nav-count) { background: #254737; color: #9ae1b8; }
+[data-theme="dark"] :is(nav a.selected,.tabs button.active,.step.done,.level,.scenario-icon,.nav-count) { background: #254737; color: #9ae1b8; }
 [data-theme="dark"] :is(nav a:hover,.icon-button:hover,.tabs button:hover,.secondary:hover,.step,.solution-code,.review-transcript,.hint,.avatar) { background: #283b31; color: #c1d8ca; }
 [data-theme="dark"] .level.medium { background: #443a25; color: #e3cb8d; }
 [data-theme="dark"] :is(.account-total,.account-link,.password-toggle) { color: #b3a9ff; }

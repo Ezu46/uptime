@@ -5,6 +5,8 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock3,
+  Eye,
+  EyeOff,
   Lightbulb,
   Play,
   RotateCcw,
@@ -180,6 +182,43 @@ function LiveTerminal({
     />
   );
 }
+function SolutionReveal({ scenario }: { scenario: Scenario }) {
+  const [revealed, setRevealed] = useState(false);
+
+  return (
+    <>
+      <h2>Разбор задания</h2>
+      {revealed ? (
+        <>
+          <button className="secondary" onClick={() => setRevealed(false)}>
+            <EyeOff size={16} /> Скрыть решение
+          </button>
+          <h3>Почему это работает</h3>
+          <p>{scenario.explanation}</p>
+          <div className="solution-code">
+            {scenario.solution.map((command) => (
+              <code key={command}>{command}</code>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="solution-gate">
+          <EyeOff size={24} aria-hidden="true" />
+          <h3>Здесь будет готовое решение</h3>
+          <p>
+            Разбор содержит объяснение причины и последовательность команд.
+            Если хотите найти решение самостоятельно, вернитесь к заданию
+            или откройте подсказку.
+          </p>
+          <button className="secondary" onClick={() => setRevealed(true)}>
+            <Eye size={16} /> Показать решение
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function RealLab({
   scenario: s,
   onComplete,
@@ -257,7 +296,7 @@ export function RealLab({
       });
       setSession(data);
       setResult(null);
-    setReview(null);
+      setReview(null);
       setConnection("Подключаем терминал…");
       setHints(0);
       try {
@@ -377,26 +416,20 @@ export function RealLab({
                 <p>{s.description}</p>
                 <h3>Ваша задача</h3>
                 <p>{s.objective}</p>
-                <div className="tip">
-                  <Lightbulb size={18} />
-                  <p>
-                    Начните с <code>{s.solution[0]}</code>. Доступны обычные команды Linux
-                    и редактор <code>nano</code>.
-                  </p>
-                </div>
                 <h3>Как проверяем</h3>
                 <p>
-                  {s.id === "execute"
-                    ? "Проверяем исходное содержимое скрипта, право исполнения и результат запуска."
-                    : "Проверяем результат работы настоящих служб, настройки и сохранность исходного кода. Текст команды сам по себе не засчитывает решение."}
+                  {s.track === "security"
+                    ? "Проверяем факты в отчёте, ссылки на источники и сохранность исходных материалов."
+                    : "Проверяем результат работы среды и соблюдение ограничений из условия. Текст команды сам по себе не засчитывает решение."}
                 </p>
               </>
             ) : tab === "hints" ? (
               <>
                 <h2>Небольшая помощь</h2>
+                <p>Открывайте подсказки по одной: от направления поиска к конкретным действиям.</p>
                 {s.hints.slice(0, hints).map((hint, i) => (
                   <div className="hint" key={hint}>
-                    <strong>Подсказка {i + 1}</strong>
+                    <strong>{i === 0 ? "С чего начать" : `Подсказка ${i + 1}`}</strong>
                     <p>{hint}</p>
                   </div>
                 ))}
@@ -405,22 +438,14 @@ export function RealLab({
                     className="secondary"
                     onClick={() => setHints((h) => h + 1)}
                   >
-                    Открыть подсказку {hints + 1}
+                    <Lightbulb size={16} /> Открыть подсказку {hints + 1}
                   </button>
                 ) : (
                   <p>Все подсказки открыты.</p>
                 )}
               </>
             ) : (
-              <>
-                <h2>Почему это работает</h2>
-                <p>{s.explanation}</p>
-                <div className="solution-code">
-                  {s.solution.map((c) => (
-                    <code key={c}>{c}</code>
-                  ))}
-                </div>
-              </>
+              <SolutionReveal key={`${s.id}:${session?.id || "idle"}`} scenario={s} />
             )}
           </div>
           <div className="check-area">
