@@ -94,7 +94,9 @@ function LiveTerminal({
     const term = new XTerminal({
       cursorBlink: true,
       fontSize: 13,
-      fontFamily: '"JetBrains Mono", monospace',
+      // Start with an available font so a late web-font load cannot silently
+      // change cell widths while Bash is redrawing a command from history.
+      fontFamily: "monospace",
       scrollback: 2000,
       theme: {
         background: "#1c2725",
@@ -128,6 +130,14 @@ function LiveTerminal({
     };
     const observer = new ResizeObserver(resize);
     observer.observe(container.current);
+    window.addEventListener("resize", resize);
+    void document.fonts.load('13px "JetBrains Mono"').then((fonts) => {
+      if (disposed || fonts.length === 0) return;
+      term.options.fontFamily = '"JetBrains Mono", monospace';
+      resize();
+    }).catch(() => {
+      // Keep the measured system font when the web font is unavailable.
+    });
     ws.onopen = () => {
       if (disposed) {
         ws.close();
@@ -169,17 +179,21 @@ function LiveTerminal({
       disposed = true;
       cancelAnimationFrame(resizeFrame);
       observer.disconnect();
+      window.removeEventListener("resize", resize);
       input.dispose();
       if (ws.readyState === WebSocket.OPEN) ws.close();
       term.dispose();
     };
   }, [session, onState]);
   return (
-    <div
-      className="live-terminal"
-      ref={container}
-      aria-label="Терминал Linux"
-    />
+    <div className="live-terminal">
+      {/* FitAddon must measure the unpadded area available to terminal cells. */}
+      <div
+        className="live-terminal-viewport"
+        ref={container}
+        aria-label="Терминал Linux"
+      />
+    </div>
   );
 }
 function SolutionReveal({ scenario }: { scenario: Scenario }) {
